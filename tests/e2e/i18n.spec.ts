@@ -1,20 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-
-const withBrowserLocale = async (
-  browser: Browser,
-  locale: string,
-  run: (page: Page) => Promise<void>,
-) => {
-  const context = await browser.newContext({
-    locale,
-    colorScheme: "light",
-  });
-  try {
-    await run(await context.newPage());
-  } finally {
-    await context.close();
-  }
-};
+import { expect, test } from "@playwright/test";
 
 const browserLocaleCases = [
   {
@@ -56,10 +40,10 @@ const browserLocaleCases = [
 ] as const;
 
 for (const expected of browserLocaleCases) {
-  test(`ブラウザー言語「${expected.locale}」に応じた初期表示と未保存を確認する`, async ({
-    browser,
-  }) => {
-    await withBrowserLocale(browser, expected.locale, async (page) => {
+  test.describe(`ブラウザー言語「${expected.locale}」`, () => {
+    test.use({ locale: expected.locale, colorScheme: "light" });
+
+    test("初期表示と未保存を確認する", async ({ page }) => {
       await page.goto("/");
 
       await expect(page.locator("html")).toHaveAttribute(
@@ -84,10 +68,10 @@ for (const expected of browserLocaleCases) {
   });
 }
 
-test("言語選択で表示文言・アクセシブル名・タイトルが更新される", async ({
-  browser,
-}) => {
-  await withBrowserLocale(browser, "en-US", async (page) => {
+test.describe("言語選択で表示文言・アクセシブル名・タイトルが更新される", () => {
+  test.use({ locale: "en-US", colorScheme: "light" });
+
+  test("言語選択後に表示が更新される", async ({ page }) => {
     await page.goto("/");
 
     await expect(page.getByRole("button", { name: "Switch color theme" })).toBeVisible();
@@ -123,10 +107,10 @@ test("言語選択で表示文言・アクセシブル名・タイトルが更�
   });
 });
 
-test("明示選択した日本語は英語ブラウザー設定より優先され再読み込み後も保持される", async ({
-  browser,
-}) => {
-  await withBrowserLocale(browser, "en-US", async (page) => {
+test.describe("明示選択した日本語は英語ブラウザー設定より優先され再読み込み後も保持される", () => {
+  test.use({ locale: "en-US", colorScheme: "light" });
+
+  test("日本語設定を再読み込み後も保持する", async ({ page }) => {
     await page.goto("/");
 
     await page.getByRole("combobox", { name: "Display language" }).click();
@@ -148,10 +132,10 @@ test("明示選択した日本語は英語ブラウザー設定より優先さ�
   });
 });
 
-test("保存済みの英語設定は日本語ブラウザー設定より優先される", async ({
-  browser,
-}) => {
-  await withBrowserLocale(browser, "ja-JP", async (page) => {
+test.describe("保存済みの英語設定は日本語ブラウザー設定より優先される", () => {
+  test.use({ locale: "ja-JP", colorScheme: "light" });
+
+  test("保存済みの英語より後から選んだ日本語を保存する", async ({ page }) => {
     await page.goto("/");
     await page.evaluate(() =>
       localStorage.setItem("pphunt-language", "en"),

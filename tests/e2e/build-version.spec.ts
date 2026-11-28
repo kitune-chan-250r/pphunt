@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type {
   Leaderboard,
@@ -8,7 +9,13 @@ import type {
   Score,
 } from "../../src/feature/scoresaber/types/ScoreSaber";
 
-const versionLinePattern = /^v1\.0\.0 · \S+ · \d{4}-\d{2}-\d{2}$/;
+const { version } = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+) as { version: string };
+const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const versionLinePattern = new RegExp(
+  `^v${escapedVersion} · \\S+ · \\d{4}-\\d{2}-\\d{2}$`,
+);
 
 test("ページ最下部にビルドバージョンが表示される", async ({ page }) => {
   await page.goto("/");
