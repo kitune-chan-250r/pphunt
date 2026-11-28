@@ -8,7 +8,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   reporter: "list",
-  workers: 4,
+  workers: 2,
   use: {
     baseURL,
     locale: "ja-JP",
