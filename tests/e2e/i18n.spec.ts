@@ -1,14 +1,13 @@
-import {
-  expect,
-  test,
-  type Locator,
-  type TestInfo,
-} from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const activateLanguageElement = (locator: Locator, testInfo: TestInfo) =>
-  testInfo.project.name.startsWith("mobile-")
-    ? locator.tap()
-    : locator.click();
+const selectJapaneseLanguage = async (page: Page, currentLabel: string) => {
+  await page
+    .getByRole("combobox", { name: currentLabel })
+    .press("ArrowDown");
+  const japaneseOption = page.getByRole("option", { name: "日本語" });
+  await expect(japaneseOption).toBeVisible();
+  await japaneseOption.click();
+};
 
 const browserLocaleCases = [
   {
@@ -81,20 +80,14 @@ for (const expected of browserLocaleCases) {
 test.describe("言語選択で表示文言・アクセシブル名・タイトルが更新される", () => {
   test.use({ locale: "en-US", colorScheme: "light" });
 
-  test("言語選択後に表示が更新される", async ({ page }, testInfo) => {
+  test("言語選択後に表示が更新される", async ({ page }) => {
     await page.goto("/");
 
     await expect(page.getByRole("button", { name: "Switch color theme" })).toBeVisible();
     await expect(page.getByRole("link", { name: /PP Guide:/ })).toBeVisible();
     await expect(page.getByText("PPHUNT", { exact: true })).toBeVisible();
 
-    await activateLanguageElement(
-      page.getByRole("combobox", { name: "Display language" }),
-      testInfo,
-    );
-    const japaneseOption = page.getByRole("option", { name: "日本語" });
-    await expect(japaneseOption).toBeVisible();
-    await activateLanguageElement(japaneseOption, testInfo);
+    await selectJapaneseLanguage(page, "Display language");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "ja");
     await expect(page).toHaveTitle(
@@ -124,17 +117,10 @@ test.describe("言語選択で表示文言・アクセシブル名・タイト�
 test.describe("明示選択した日本語は英語ブラウザー設定より優先され再読み込み後も保持される", () => {
   test.use({ locale: "en-US", colorScheme: "light" });
 
-  test("日本語設定を再読み込み後も保持する", async ({ page }, testInfo) => {
+  test("日本語設定を再読み込み後も保持する", async ({ page }) => {
     await page.goto("/");
 
-    await activateLanguageElement(
-      page.getByRole("combobox", { name: "Display language" }),
-      testInfo,
-    );
-    await activateLanguageElement(
-      page.getByRole("option", { name: "日本語" }),
-      testInfo,
-    );
+    await selectJapaneseLanguage(page, "Display language");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "ja");
     await expect
@@ -155,10 +141,7 @@ test.describe("明示選択した日本語は英語ブラウザー設定より�
 test.describe("保存済みの英語設定は日本語ブラウザー設定より優先される", () => {
   test.use({ locale: "ja-JP", colorScheme: "light" });
 
-  test("保存済みの英語より後から選んだ日本語を保存する", async (
-    { page },
-    testInfo,
-  ) => {
+  test("保存済みの英語より後から選んだ日本語を保存する", async ({ page }) => {
     await page.goto("/");
     await page.evaluate(() =>
       localStorage.setItem("pphunt-language", "en"),
@@ -171,14 +154,7 @@ test.describe("保存済みの英語設定は日本語ブラウザー設定よ�
     ).toHaveText("English");
     await expect(page.getByRole("link", { name: /PP Guide:/ })).toBeVisible();
 
-    await activateLanguageElement(
-      page.getByRole("combobox", { name: "Display language" }),
-      testInfo,
-    );
-    await activateLanguageElement(
-      page.getByRole("option", { name: "日本語" }),
-      testInfo,
-    );
+    await selectJapaneseLanguage(page, "Display language");
     await expect(page.locator("html")).toHaveAttribute("lang", "ja");
     await expect
       .poll(() =>

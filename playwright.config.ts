@@ -13,7 +13,7 @@ export default defineConfig({
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   reporter: "list",
-  workers: 2,
+  workers: 4,
   use: {
     baseURL,
     locale: "ja-JP",
