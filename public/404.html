@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>ページが見つかりません | PPHunt</title>
+    <meta
+      name="description"
+      content="お探しのページは見つかりませんでした。PPHuntのトップページから、ScoreSaber PP稼ぎ向けのおすすめ譜面を検索できます。"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/png" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <style>
+      :root {
+        --canvas: #faf9f8;
+        --ink: #221e1c;
+        --muted: #78716c;
+        --hairline: #e7e5e4;
+        --accent: #facc15;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #09090b;
+          --ink: #e7e7e4;
+          --muted: #a8a29e;
+          --hairline: #2a2a2e;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans",
+          "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+        font-size: 16px;
+        line-height: 1.9;
+      }
+      .site-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .wordmark {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .wordmark::before {
+        content: "";
+        display: inline-block;
+        width: 0.65em;
+        height: 0.65em;
+        margin-right: 0.45em;
+        background: var(--accent);
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 48px 20px;
+      }
+      h1 { font-size: 1.5rem; line-height: 1.5; }
+      .muted { color: var(--muted); }
+      a { color: var(--ink); }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/">PPHUNT</a>
+    </header>
+    <main>
+      <h1>ページが見つかりません（404）</h1>
+      <p class="muted">
+        お探しのページは存在しないか、移動した可能性があります。URLをお確かめのうえ、トップページからお探しください。
+      </p>
+      <p><a href="/">PPHunt トップページへ</a></p>
+      <p>
+        <a href="/guide/">ScoreSaberでPPを稼ぐには？仕組みと効率的な上げ方ガイド</a>
+      </p>
+    </main>
+  </body>
+</html>
