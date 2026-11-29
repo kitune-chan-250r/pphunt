@@ -57,6 +57,10 @@ pipeline {
             args '--ipc=host'
         }
       }
+
+      environment {
+        CI = 'true'
+      }
       
       steps {
         sh '''

@@ -8,7 +8,8 @@ import type {
   Score,
 } from "../../src/feature/scoresaber/types/ScoreSaber";
 
-const versionLinePattern = /^v1\.0\.0 · \S+ · \d{4}-\d{2}-\d{2}$/;
+const versionLinePattern =
+  /^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)? · \S+ · \d{4}-\d{2}-\d{2}$/;
 
 test("ページ最下部にビルドバージョンが表示される", async ({ page }) => {
   await page.goto("/");
