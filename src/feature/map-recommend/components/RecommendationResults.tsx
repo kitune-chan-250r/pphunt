@@ -31,6 +31,7 @@ import {
   maxStarsOf,
   type RecommendationSortKey,
 } from "../lib/recommendationView";
+import { buildRecommendationBadges } from "../lib/recommendationBadges";
 import { MapRecommendationCard } from "./MapRecommendationCard";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
 import { useTranslation } from "react-i18next";
@@ -133,6 +134,12 @@ export const RecommendationResults = ({
         groupBySong,
       }),
     [recommendations, sortKey, starsRange, groupBySong],
+  );
+
+  // 根拠バッヂはフィルタ前のタブ全件を母集団に相対判定する。
+  const badgeMap = useMemo(
+    () => buildRecommendationBadges(recommendations),
+    [recommendations],
   );
 
   const isViewModified =
@@ -397,7 +404,10 @@ export const RecommendationResults = ({
                   }}
                 >
                   <Stack spacing={1.5}>
-                    <MapRecommendationCard recommendation={group.head} />
+                    <MapRecommendationCard
+                      recommendation={group.head}
+                      badges={badgeMap.get(group.head.leaderboard.id)}
+                    />
                     {group.others.length > 0 && (
                       <>
                         <Button
@@ -430,6 +440,7 @@ export const RecommendationResults = ({
                               <MapRecommendationCard
                                 key={other.leaderboard.id}
                                 recommendation={other}
+                                badges={badgeMap.get(other.leaderboard.id)}
                               />
                             ))}
                           </Stack>
