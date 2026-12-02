@@ -88,6 +88,18 @@ const en = {
     nearbyPlayers: "Played by {{count}} nearby players",
     recentPlayers: "{{count}} in the last 90 days",
     aboveCurve: "Above curve",
+    badgeTrending: "Trending now",
+    badgeStaple: "Staple",
+    badgeInReach: "In reach",
+    badgeBigGain: "Big upside",
+    badgeAlmostThere: "Almost there",
+    badgeReason:
+      "Based on real scores from {{total}} nearby players ({{recent}} updated in the last 90 days)",
+    targetMedian: "Target accuracy {{accuracy}}% (nearby median): +{{value}} PP",
+    targetStretch: "Target accuracy {{accuracy}}% (stretch): +{{value}} PP",
+    targetBest: "Target accuracy {{accuracy}}% (nearby best): +{{value}} PP",
+    competitorBestDetail:
+      "Nearby best: {{name}} (#{{rank}} / {{accuracy}}% accuracy)",
     referencePp: "Reference PP",
     bestNearby: "Nearby best: {{score}}",
     myScore: "Your score: {{score}}",
