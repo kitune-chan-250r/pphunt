@@ -49,6 +49,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api\/beatsaver/, ""),
       },
+      "/api/beatleader": {
+        target: "https://api.beatleader.xyz",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/beatleader/, ""),
+      },
     },
     watch: {
       usePolling: true,
