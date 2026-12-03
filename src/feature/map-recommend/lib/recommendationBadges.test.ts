@@ -4,6 +4,8 @@ import type {
   RecommendationDisplay,
 } from "../hooks/useMapRecommendations";
 import { buildRecommendationBadges } from "./recommendationBadges";
+import type { MapCategoryFeature } from "./mapCategories";
+import type { StrengthProfile } from "./strengthProfile";
 
 const makeDisplay = (
   overrides: Partial<RecommendationDisplay> = {},
@@ -170,5 +172,90 @@ describe("buildRecommendationBadges", () => {
     const bare = makeRecommendation(1, { display: undefined });
     const badges = buildRecommendationBadges([bare, ...fillers(8, 100)]);
     expect(badges.has(1)).toBe(false);
+  });
+});
+
+describe("buildRecommendationBadges の系統バッヂ", () => {
+  const speedProfile: StrengthProfile = {
+    strongAxes: [
+      { axis: "speed", meanResidual: 0.03, weight: 1, effectiveSamples: 20 },
+    ],
+    meanResiduals: { speed: 0.03, tech: 0, accuracy: 0 },
+    effectiveSamples: { speed: 20, tech: 0, accuracy: 0 },
+    coverage: 1,
+    featuredCount: 30,
+  };
+  const speedFeature: MapCategoryFeature = {
+    mix: { speed: 0.75, tech: 0.125, accuracy: 0.125 },
+    source: "beatleader",
+  };
+  const techFeature: MapCategoryFeature = {
+    mix: { speed: 0.125, tech: 0.75, accuracy: 0.125 },
+    source: "beatleader",
+  };
+
+  it("主軸が得意な軸と一致する譜面に系統バッヂを付ける", () => {
+    const speedMap = makeRecommendation(1);
+    const techMap = makeRecommendation(2);
+    const badges = buildRecommendationBadges([speedMap, techMap], {
+      features: new Map([
+        [1, speedFeature],
+        [2, techFeature],
+      ]),
+      profile: speedProfile,
+    });
+    expect(badges.get(1)).toContain("strongSpeed");
+    expect(badges.get(2) ?? []).not.toContain("strongTech");
+  });
+
+  it("得意プロファイルが無い場合は系統バッヂを付けない", () => {
+    const speedMap = makeRecommendation(1);
+    const badges = buildRecommendationBadges([speedMap], {
+      features: new Map([[1, speedFeature]]),
+      profile: null,
+    });
+    expect(badges.get(1) ?? []).not.toContain("strongSpeed");
+  });
+
+  it("カテゴリ材料が無い場合は系統バッヂを付けない", () => {
+    const speedMap = makeRecommendation(1);
+    const badges = buildRecommendationBadges([speedMap]);
+    expect(badges.get(1) ?? []).not.toContain("strongSpeed");
+  });
+
+  it("系統バッヂは既存バッヂより優先度が低く、最大2つの枠に従う", () => {
+    // 格上（最優先）と系統バッヂが両方立つ譜面では、系統バッヂは
+    // 2つ目として付く。格上＋今伸びてるが立つ場合は押し出される。
+    const both = makeRecommendation(1, {
+      appearanceCount: 1,
+      display: makeDisplay({
+        isAboveCurve: true,
+        recentPlayerCount: 1,
+        predictedDeltaPpMedian: 0,
+      }),
+    });
+    const badges = buildRecommendationBadges([both, ...fillers(8, 100)], {
+      features: new Map([[1, speedFeature]]),
+      profile: speedProfile,
+    });
+    expect(badges.get(1)).toEqual(["aboveCurve", "strongSpeed"]);
+
+    const crowded = makeRecommendation(2, {
+      appearanceCount: 50,
+      display: makeDisplay({
+        isAboveCurve: true,
+        recentPlayerCount: 30,
+        predictedDeltaPpMedian: 30,
+      }),
+    });
+    const crowdedBadges = buildRecommendationBadges(
+      [crowded, ...fillers(8, 200)],
+      {
+        features: new Map([[2, speedFeature]]),
+        profile: speedProfile,
+      },
+    );
+    expect(crowdedBadges.get(2)).toHaveLength(2);
+    expect(crowdedBadges.get(2)).not.toContain("strongSpeed");
   });
 });
