@@ -26,6 +26,16 @@ import {
   setPersistentCache,
   NEIGHBOUR_CACHE_TTL_MS,
 } from "../lib/cache";
+import {
+  buildCategoryFeatures,
+  fetchRawCategoryData,
+  type CategoryFeatureTarget,
+} from "../lib/categoryFeatures";
+import type { MapCategoryFeature } from "../lib/mapCategories";
+import {
+  buildStrengthProfile,
+  type StrengthProfile,
+} from "../lib/strengthProfile";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
 
 export type RecommendationKind = "UNPLAYED" | "IMPROVEMENT";
@@ -101,6 +111,17 @@ interface MapRecommendationsState {
   error: string | null;
   /** この分析で発行した API 呼び出し回数の概数（キャッシュヒットは除く）。 */
   apiCallCount: number;
+  /**
+   * 系統特徴量（カテゴリマッチ用）。分析完了後の遅延フェーズで付与
+   * されるため、完了直後は null（未取得）。取得が終わると（空でも）
+   * Map が入る。ランキング計算には使わない表示・絞り込み専用の情報。
+   */
+  categoryFeatures: Map<number, MapCategoryFeature> | null;
+  /**
+   * 得意プロファイル。遅延フェーズで算出する。サンプル不足などで
+   * 算出できない場合は null のまま（カテゴリマッチ機能は無効化）。
+   */
+  strengthProfile: StrengthProfile | null;
 }
 
 interface CompetitorMap {
@@ -141,6 +162,8 @@ const EMPTY_STATE: MapRecommendationsState = {
   failedMaps: 0,
   error: null,
   apiCallCount: 0,
+  categoryFeatures: null,
+  strengthProfile: null,
 };
 
 const median = (values: number[]): number => {
@@ -695,6 +718,92 @@ export const useMapRecommendations = (playerId: string) => {
           }
         });
 
+        // 最終リストの leaderboard 集合（系統特徴量の取得対象の決定用。
+        // 表示の有無は問わず、state に入る集合と実質一致させる）。
+        const finalImprovements = [
+          ...buildImprovements().filter(
+            (item) => item.myScore && myScores.has(item.leaderboard.id),
+          ),
+          ...newlyFoundImprovements,
+        ]
+          .sort(compareForPhase)
+          .slice(0, MAX_RECOMMENDATIONS);
+        const finalUnplayed = unplayed.slice(0, MAX_RECOMMENDATIONS);
+
+        // ---- 4. 系統特徴量の遅延取得（カテゴリマッチ） ----
+        // メインリストの表示をブロックしないよう分析完了後に回す。
+        // ランキング計算には一切使わず、失敗しても本体分析に影響させない
+        // （TECH_CATEGORY_MATCH_2026-12-03.md §4.2 / §5.2）。
+        const loadCategoryData = async () => {
+          const targetOf = (
+            leaderboard: Leaderboard,
+          ): CategoryFeatureTarget => ({
+            leaderboardId: leaderboard.id,
+            hash: leaderboard.map.hash,
+            difficultyValue: leaderboard.difficulty.difficulty,
+            gameMode: leaderboard.difficulty.gameMode,
+            stars: leaderboard.realm.stars,
+          });
+          const playedTargets = myEntries.map((entry) =>
+            targetOf(entry.leaderboard),
+          );
+          const playedIds = new Set(
+            playedTargets.map((target) => target.leaderboardId),
+          );
+          const candidateTargets = [...finalImprovements, ...finalUnplayed]
+            .map((recommendation) => targetOf(recommendation.leaderboard))
+            .filter((target) => !playedIds.has(target.leaderboardId));
+
+          const profileFrom = (
+            features: Map<number, MapCategoryFeature>,
+          ): StrengthProfile | null =>
+            buildStrengthProfile(
+              myEntries.map((entry) => ({
+                stars: entry.leaderboard.realm.stars,
+                gameMode: entry.leaderboard.difficulty.gameMode,
+                accuracy: entry.score.accuracy,
+                feature: features.get(entry.leaderboard.id) ?? null,
+              })),
+              (stars, gameMode) => ownCurve.predictAccuracy(stars, gameMode),
+            );
+
+          try {
+            // まず自分のプレイ済み譜面だけを取得し、得意プロファイルを
+            // 先に立てる（系統バッヂや専用タブの前提になるため）。
+            const playedRaw = await fetchRawCategoryData(playedTargets, {
+              isCancelled: () => cancelled,
+            });
+            if (cancelled) return;
+            const playedFeatures = buildCategoryFeatures(
+              playedTargets,
+              playedRaw,
+            );
+            setState((current) => ({
+              ...current,
+              categoryFeatures: playedFeatures,
+              strengthProfile: profileFrom(playedFeatures),
+            }));
+
+            // 続いて候補譜面を取得する。NPS フォールバックの正規化は
+            // 母集団依存なので、最終状態ではプレイ済み＋候補の合算で
+            // 特徴量とプロファイルを再計算して一致させる。
+            const candidateRaw = await fetchRawCategoryData(candidateTargets, {
+              isCancelled: () => cancelled,
+            });
+            if (cancelled) return;
+            const allTargets = [...playedTargets, ...candidateTargets];
+            const allRaw = new Map([...playedRaw, ...candidateRaw]);
+            const allFeatures = buildCategoryFeatures(allTargets, allRaw);
+            setState((current) => ({
+              ...current,
+              categoryFeatures: allFeatures,
+              strengthProfile: profileFrom(allFeatures),
+            }));
+          } catch {
+            // カテゴリマッチは付加機能であり、失敗時は無効化されたままにする。
+          }
+        };
+
         if (!cancelled) {
           trackEvent({
             event: "recommendation_analysis_completed",
@@ -713,6 +822,8 @@ export const useMapRecommendations = (playerId: string) => {
             phase: "done",
             apiCallCount: budget.used,
           }));
+          // 系統特徴量は表示後の遅延フェーズで取得する（完了を待たない）。
+          void loadCategoryData();
         }
       } catch {
         if (!cancelled) {
