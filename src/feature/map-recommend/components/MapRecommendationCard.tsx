@@ -13,6 +13,7 @@ import {
   BADGE_GLYPHS,
   type RecommendationBadgeKey,
 } from "../lib/recommendationBadges";
+import type { MapCategoryFeature } from "../lib/mapCategories";
 import { designTokens } from "../../player-search/components/pphuntThemeV2";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
 import { useTranslation } from "react-i18next";
@@ -21,6 +22,8 @@ interface MapRecommendationCardProps {
   recommendation: MapRecommendation;
   /** 根拠バッヂ（優先順位つき、最大2つ）。未指定時は「格上」だけを従来表示する。 */
   badges?: readonly RecommendationBadgeKey[];
+  /** 系統特徴量（カテゴリマッチ）。内訳表示に系統の構成比を出すために使う。 */
+  categoryFeature?: MapCategoryFeature;
 }
 
 const BADGE_LABEL_KEYS = {
@@ -30,6 +33,9 @@ const BADGE_LABEL_KEYS = {
   inReach: "map.badgeInReach",
   bigGain: "map.badgeBigGain",
   almostThere: "map.badgeAlmostThere",
+  strongSpeed: "map.badgeStrongSpeed",
+  strongTech: "map.badgeStrongTech",
+  strongAccuracy: "map.badgeStrongAccuracy",
 } as const;
 
 const numberFormat = new Intl.NumberFormat("en-US");
@@ -74,6 +80,7 @@ const formatDifficultyLabel = (gameMode: string, rawDifficulty: string) => {
 export const MapRecommendationCard = ({
   recommendation,
   badges,
+  categoryFeature,
 }: MapRecommendationCardProps) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -389,6 +396,22 @@ export const MapRecommendationCard = ({
                 accuracy: (display.competitorBestAccuracy * 100).toFixed(1),
               })}
             </Typography>
+            {categoryFeature &&
+              (categoryFeature.source === "beatleader" ? (
+                <Typography variant="caption" color="text.secondary">
+                  {t("map.badgeCategoryReason", {
+                    speed: Math.round(categoryFeature.mix.speed * 100),
+                    tech: Math.round(categoryFeature.mix.tech * 100),
+                    accuracy: Math.round(categoryFeature.mix.accuracy * 100),
+                  })}
+                </Typography>
+              ) : (
+                <Typography variant="caption" color="text.secondary">
+                  {t("map.badgeCategorySpeedOnly", {
+                    value: Math.round(categoryFeature.mix.speed * 100),
+                  })}
+                </Typography>
+              ))}
           </Stack>
         </Box>
       )}

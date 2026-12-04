@@ -61,6 +61,14 @@ const ja = {
     starting: "分析を開始しています…",
     improveCandidates: "スコア更新候補",
     unplayedCandidates: "未プレイ・PP候補",
+    strongTab: "得意な系統の譜面",
+    noStrongResults: "得意な系統に合う候補は見つかりませんでした。",
+    categoryLabel: "系統",
+    categoryAll: "すべて",
+    categorySpeed: "スピード",
+    categoryTech: "テック",
+    categoryAccuracy: "精度",
+    categoryBalanced: "バランス",
     playlistDescription: "PPHuntで生成したプレイリスト（{{tabLabel}} / {{count}}譜面）",
     specifyPlayer: "プレイヤーIDを指定すると分析を開始します。",
     failedPlayers: "{{count}}人分のスコアを取得できませんでした。取得できたデータで分析を続けています。",
@@ -91,6 +99,13 @@ const ja = {
     badgeInReach: "射程内",
     badgeBigGain: "伸びしろ大",
     badgeAlmostThere: "あと少し",
+    badgeStrongSpeed: "得意なスピード譜面",
+    badgeStrongTech: "得意なテック譜面",
+    badgeStrongAccuracy: "得意な精度譜面",
+    badgeCategoryReason:
+      "系統の内訳（BeatLeader解析）: スピード {{speed}}% / テック {{tech}}% / 精度 {{accuracy}}%",
+    badgeCategorySpeedOnly:
+      "系統: スピード寄り {{value}}%（BeatSaverのNPS基準）",
     badgeReason:
       "根拠は周辺 {{total}}人の実スコアです（直近90日に {{recent}}人が更新）",
     targetMedian: "目標精度 {{accuracy}}%（周辺の中央値）: +{{value}} PP",

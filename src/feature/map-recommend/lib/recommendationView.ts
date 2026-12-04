@@ -1,4 +1,9 @@
 import type { MapRecommendation } from "../hooks/useMapRecommendations";
+import {
+  dominantAxis,
+  type CategoryFilter,
+  type MapCategoryFeature,
+} from "./mapCategories";
 
 /**
  * 推薦リストの表示変換（提案5: ソート／フィルタ＋同一曲まとめ）。
@@ -23,6 +28,14 @@ export interface RecommendationViewOptions {
   maxStars: number | null;
   /** 同じ曲（`leaderboard.map.id`）の複数難易度を1グループにまとめる。 */
   groupBySong: boolean;
+  /**
+   * 系統フィルタ（null = 無制限）。指定時は特徴量がある譜面だけを
+   * 対象に、主軸が選択した系統に一致する譜面へ絞り込む。並び順は
+   * 変えない（カテゴリマッチ (c)、TECH_CATEGORY_MATCH §3）。
+   */
+  category?: CategoryFilter | null;
+  /** 系統フィルタの判定に使う特徴量（leaderboard.id がキー）。 */
+  categoryFeatures?: ReadonlyMap<number, MapCategoryFeature>;
 }
 
 export interface RecommendationGroup {
@@ -76,6 +89,15 @@ const passesFilter = (
   }
   if (options.maxStars !== null && stars > options.maxStars) {
     return false;
+  }
+  if (options.category) {
+    const feature = options.categoryFeatures?.get(
+      recommendation.leaderboard.id,
+    );
+    // 系統フィルタは特徴量のある譜面だけが対象。主軸の一致で判定する。
+    if (!feature || dominantAxis(feature.mix) !== options.category) {
+      return false;
+    }
   }
   return true;
 };

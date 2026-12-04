@@ -6,6 +6,7 @@ import {
   maxStarsOf,
   type RecommendationViewOptions,
 } from "./recommendationView";
+import type { MapCategoryFeature } from "./mapCategories";
 
 const makeRecommendation = (overrides: {
   id: number;
@@ -173,5 +174,67 @@ describe("maxStarsOf", () => {
         makeRecommendation({ id: 2, mapId: 11, stars: 12.25 }),
       ]),
     ).toBe(12.25);
+  });
+});
+
+describe("buildRecommendationView の系統フィルタ", () => {
+  const features = new Map<number, MapCategoryFeature>([
+    [
+      1,
+      {
+        mix: { speed: 0.75, tech: 0.125, accuracy: 0.125 },
+        source: "beatleader",
+      },
+    ],
+    [
+      2,
+      {
+        mix: { speed: 0.125, tech: 0.75, accuracy: 0.125 },
+        source: "beatleader",
+      },
+    ],
+    [
+      3,
+      {
+        mix: { speed: 1 / 3, tech: 1 / 3, accuracy: 1 / 3 },
+        source: "beatleader",
+      },
+    ],
+  ]);
+  const input = [
+    makeRecommendation({ id: 1, mapId: 10 }),
+    makeRecommendation({ id: 2, mapId: 11 }),
+    makeRecommendation({ id: 3, mapId: 12 }),
+    makeRecommendation({ id: 4, mapId: 13 }),
+  ];
+
+  it("主軸が一致する譜面だけに絞り込み、並び順は保つ", () => {
+    expect(
+      ids(view(input, { category: "speed", categoryFeatures: features }).items),
+    ).toEqual([1]);
+    expect(
+      ids(view(input, { category: "tech", categoryFeatures: features }).items),
+    ).toEqual([2]);
+    expect(
+      ids(
+        view(input, { category: "balanced", categoryFeatures: features })
+          .items,
+      ),
+    ).toEqual([3]);
+  });
+
+  it("特徴量が無い譜面は系統フィルタでは除外される", () => {
+    const result = view(input, {
+      category: "speed",
+      categoryFeatures: features,
+    });
+    expect(ids(result.items)).not.toContain(4);
+  });
+
+  it("系統フィルタ未指定では特徴量の有無にかかわらず全件残る", () => {
+    expect(ids(view(input, { categoryFeatures: features }).items)).toEqual([
+      1, 2, 3, 4,
+    ]);
+    expect(ids(view(input).items)).toEqual([1, 2, 3, 4]);
   });
 });

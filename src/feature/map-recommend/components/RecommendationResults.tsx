@@ -32,6 +32,10 @@ import {
   type RecommendationSortKey,
 } from "../lib/recommendationView";
 import { buildRecommendationBadges } from "../lib/recommendationBadges";
+import {
+  buildStrongSuitList,
+  type CategoryFilter,
+} from "../lib/mapCategories";
 import { MapRecommendationCard } from "./MapRecommendationCard";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
 import { useTranslation } from "react-i18next";
@@ -78,7 +82,9 @@ const EmptyState = ({
           {isDone
             ? activeTab === 0
               ? t("recommendations.noImprovements")
-              : t("recommendations.noUnplayed")
+              : activeTab === 1
+                ? t("recommendations.noUnplayed")
+                : t("recommendations.noStrongResults")
             : t("recommendations.starting")}
         </Typography>
       )}
@@ -95,6 +101,9 @@ export const RecommendationResults = ({
   const [sortKey, setSortKey] = useState<RecommendationSortKey>("recommended");
   const [starsRange, setStarsRange] = useState<[number, number] | null>(null);
   const [groupBySong, setGroupBySong] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter | null>(
+    null,
+  );
   const [expandedMapIds, setExpandedMapIds] = useState<ReadonlySet<number>>(
     new Set(),
   );
@@ -103,13 +112,54 @@ export const RecommendationResults = ({
   const shouldAnimate = !reduceMotion;
   const riseDistance = shouldAnimate ? (isMobile ? 8 : 12) : 0;
   const layoutEase = [0.22, 1, 0.36, 1] as const;
+  // カテゴリマッチ: 得意プロファイルがある場合だけ「得意な系統の譜面」
+  // タブを出す。候補プール（両タブ）から得意軸への適合度で選出する。
+  const categoryFeatures = analysis.categoryFeatures;
+  const strengthProfile = analysis.strengthProfile;
+  const strongList = useMemo(
+    () =>
+      strengthProfile && categoryFeatures
+        ? buildStrongSuitList(
+            analysis.improvements,
+            analysis.unplayed,
+            categoryFeatures,
+            strengthProfile,
+          )
+        : [],
+    [
+      strengthProfile,
+      categoryFeatures,
+      analysis.improvements,
+      analysis.unplayed,
+    ],
+  );
+  const showStrongTab = strengthProfile !== null;
   const recommendations =
-    activeTab === 0 ? analysis.improvements : analysis.unplayed;
+    activeTab === 0
+      ? analysis.improvements
+      : activeTab === 1
+        ? analysis.unplayed
+        : strongList;
   const playerName = analysis.player?.name?.trim() || "";
   const tabLabel =
     activeTab === 0
       ? t("recommendations.improveCandidates")
-      : t("recommendations.unplayedCandidates");
+      : activeTab === 1
+        ? t("recommendations.unplayedCandidates")
+        : t("recommendations.strongTab");
+  const categoryOptions: { value: CategoryFilter | "all"; label: string }[] = [
+    { value: "all", label: t("recommendations.categoryAll") },
+    { value: "speed", label: t("recommendations.categorySpeed") },
+    { value: "tech", label: t("recommendations.categoryTech") },
+    { value: "accuracy", label: t("recommendations.categoryAccuracy") },
+    { value: "balanced", label: t("recommendations.categoryBalanced") },
+  ];
+  // 系統フィルタは、現在のタブの譜面に特徴量が1件でもある場合だけ出す。
+  const categoryFilterAvailable =
+    categoryFeatures !== null &&
+    recommendations.some((recommendation) =>
+      categoryFeatures.has(recommendation.leaderboard.id),
+    );
   const sortOptions: { value: RecommendationSortKey; label: string }[] = [
     { value: "recommended", label: t("recommendations.sortRecommended") },
     { value: "deltaPp", label: t("recommendations.sortDeltaPp") },
@@ -132,23 +182,43 @@ export const RecommendationResults = ({
         minStars: starsRange ? starsRange[0] : null,
         maxStars: starsRange ? starsRange[1] : null,
         groupBySong,
+        category: categoryFilter,
+        categoryFeatures: categoryFeatures ?? undefined,
       }),
-    [recommendations, sortKey, starsRange, groupBySong],
+    [
+      recommendations,
+      sortKey,
+      starsRange,
+      groupBySong,
+      categoryFilter,
+      categoryFeatures,
+    ],
   );
 
   // 根拠バッヂはフィルタ前のタブ全件を母集団に相対判定する。
+  // 系統バッヂ用に特徴量と得意プロファイルも渡す。
   const badgeMap = useMemo(
-    () => buildRecommendationBadges(recommendations),
-    [recommendations],
+    () =>
+      buildRecommendationBadges(
+        recommendations,
+        categoryFeatures
+          ? { features: categoryFeatures, profile: strengthProfile }
+          : undefined,
+      ),
+    [recommendations, categoryFeatures, strengthProfile],
   );
 
   const isViewModified =
-    sortKey !== "recommended" || starsRange !== null || !groupBySong;
+    sortKey !== "recommended" ||
+    starsRange !== null ||
+    !groupBySong ||
+    categoryFilter !== null;
 
   const resetView = () => {
     setSortKey("recommended");
     setStarsRange(null);
     setGroupBySong(true);
+    setCategoryFilter(null);
     setExpandedMapIds(new Set());
   };
 
@@ -229,7 +299,12 @@ export const RecommendationResults = ({
               setActiveTab(value);
               trackEvent({
                 event: "recommendation_tab_selected",
-                recommendation_type: value === 0 ? "improvements" : "unplayed",
+                recommendation_type:
+                  value === 0
+                    ? "improvements"
+                    : value === 1
+                      ? "unplayed"
+                      : "strong-suit",
               });
             }}
             aria-label={t("recommendations.tabsLabel")}
@@ -261,6 +336,13 @@ export const RecommendationResults = ({
               id="recommend-tab-1"
               aria-controls="recommend-panel-1"
             />
+            {showStrongTab && (
+              <Tab
+                label={`${t("recommendations.strongTab")} (${strongList.length})`}
+                id="recommend-tab-2"
+                aria-controls="recommend-panel-2"
+              />
+            )}
           </Tabs>
 
           <PlaylistExportButton />
@@ -302,6 +384,34 @@ export const RecommendationResults = ({
                     </MenuItem>
                   ))}
                 </Select>
+                {categoryFilterAvailable && (
+                  <>
+                    <Typography variant="caption" color="text.secondary">
+                      {t("recommendations.categoryLabel")}
+                    </Typography>
+                    <Select
+                      size="small"
+                      value={categoryFilter ?? "all"}
+                      onChange={(
+                        event: SelectChangeEvent<CategoryFilter | "all">,
+                      ) =>
+                        setCategoryFilter(
+                          event.target.value === "all"
+                            ? null
+                            : (event.target.value as CategoryFilter),
+                        )
+                      }
+                      aria-label={t("recommendations.categoryLabel")}
+                      sx={{ borderRadius: 0, fontSize: "0.8125rem" }}
+                    >
+                      {categoryOptions.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </>
+                )}
                 <Chip
                   size="small"
                   label={t("recommendations.groupSongs")}
@@ -407,6 +517,9 @@ export const RecommendationResults = ({
                     <MapRecommendationCard
                       recommendation={group.head}
                       badges={badgeMap.get(group.head.leaderboard.id)}
+                      categoryFeature={categoryFeatures?.get(
+                        group.head.leaderboard.id,
+                      )}
                     />
                     {group.others.length > 0 && (
                       <>
@@ -441,6 +554,9 @@ export const RecommendationResults = ({
                                 key={other.leaderboard.id}
                                 recommendation={other}
                                 badges={badgeMap.get(other.leaderboard.id)}
+                                categoryFeature={categoryFeatures?.get(
+                                  other.leaderboard.id,
+                                )}
                               />
                             ))}
                           </Stack>
