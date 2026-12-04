@@ -15,7 +15,12 @@ import type {
  * - 系統フィルタ（スピード／テック／精度／バランス）で絞り込めること。
  * - 「得意な系統の譜面」タブが表示され、適合する候補だけが並ぶこと。
  * - プレイ済み譜面が少ない（サンプル不足）場合は、得意プロファイルが
- *   無効化され、タブもバッヂも出ないこと。
+ *   無効化され、タブもバッヂも出ず、無効化理由が表示されること。
+ * - 遅延フェーズの途中（候補分の取得が保留されている間）は進捗表示が
+ *   出て、得意タブもバッヂも先行表示されないこと（最終結果のみ公開）。
+ * - NPS フォールバックの正規化母集団が候補追加で変わり、最終結果で
+ *   得意プロファイルが立たないケースでは、タブが出現せず理由が表示
+ *   され、選択中タブが宙に浮かないこと。
  */
 
 const daysAgo = (days: number): string =>
@@ -246,13 +251,33 @@ const poorTargetScores: PlayerScoreEntry[] = [
 
 const allPlayers = [targetPlayer, competitor1];
 
+interface ApiMockOptions {
+  /** 競合者のスコア一式（既定は competitorScores）。 */
+  competitorScores?: PlayerScoreEntry[];
+  /**
+   * この Map に登録した hash は BeatLeader で 404 にし、BeatSaver の
+   * NPS（値）で解決させる（NPS フォールバック経路の再現用）。
+   */
+  npsByHash?: Map<string, number>;
+  /**
+   * 候補譜面の BeatLeader 応答を保留するゲート。遅延フェーズ第2段の
+   * 完了を遅らせ、中間状態を観測するために使う。
+   */
+  candidateGate?: Promise<void>;
+}
+
 async function installApiMocks(
   page: Page,
   targetScores: PlayerScoreEntry[],
+  options: ApiMockOptions = {},
 ): Promise<void> {
+  const rivalScores = options.competitorScores ?? competitorScores;
+  const candidateHashes = new Set(
+    rivalScores.map((entry) => entry.leaderboard.map.hash),
+  );
   const scoresByPlayerId = new Map<string, PlayerScoreEntry[]>([
     [targetPlayer.id, targetScores],
-    [competitor1.id, competitorScores],
+    [competitor1.id, rivalScores],
   ]);
 
   await page.route("**/api/scoresaber/api/v2/**", async (route) => {
@@ -296,6 +321,12 @@ async function installApiMocks(
     const hash = decodeURIComponent(
       url.pathname.split("/").filter(Boolean).pop() ?? "",
     );
+    if (options.npsByHash?.has(hash)) {
+      return fulfillJson(route, { error: "Not found" }, 404);
+    }
+    if (options.candidateGate && candidateHashes.has(hash)) {
+      await options.candidateGate;
+    }
     const ratings = ratingsByHash.get(hash);
     if (!ratings) {
       return fulfillJson(route, { error: "Not found" }, 404);
@@ -315,9 +346,27 @@ async function installApiMocks(
   });
 
   // BeatSaver は BeatLeader で解決できた譜面では呼ばれない想定。
-  // 呼ばれた場合も実ネットワークへ出さないよう 404 で受ける。
+  // npsByHash に登録した譜面だけ NPS を返し、それ以外は実ネットワーク
+  // へ出さないよう 404 で受ける。
   await page.route("**/api/beatsaver/**", async (route) => {
-    return fulfillJson(route, { error: "Not mocked" }, 404);
+    const url = new URL(route.request().url());
+    const hash = decodeURIComponent(
+      url.pathname.split("/").filter(Boolean).pop() ?? "",
+    );
+    const nps = options.npsByHash?.get(hash);
+    if (nps === undefined) {
+      return fulfillJson(route, { error: "Not mocked" }, 404);
+    }
+    return fulfillJson(route, {
+      versions: [
+        {
+          hash,
+          diffs: [
+            { difficulty: "ExpertPlus", characteristic: "Standard", nps },
+          ],
+        },
+      ],
+    });
   });
 }
 
@@ -408,4 +457,123 @@ test("サンプル不足では得意タブもバッヂも出ない", async ({ pa
   ).toHaveCount(0);
   await expect(page.getByText("得意なスピード譜面")).toHaveCount(0);
   await expect(page.getByText("得意なテック譜面")).toHaveCount(0);
+
+  // 無言で無効化されず、判定できなかった理由が表示される。
+  await expect(
+    page.getByText(
+      /プレイ済み譜面のサンプルが不足しているため、得意な系統を判定できませんでした。|突出して得意な系統は見つかりませんでした。/,
+    ),
+  ).toBeVisible();
+});
+
+test("遅延フェーズの途中は進捗が出て、得意タブとバッヂは先行表示されない", async ({
+  page,
+}) => {
+  let releaseGate = () => {};
+  const candidateGate = new Promise<void>((resolve) => {
+    releaseGate = resolve;
+  });
+  await installApiMocks(page, richTargetScores, { candidateGate });
+  await runAnalysis(page);
+
+  // 候補分の取得が保留されている間、進捗（プレイ済み分まで解決済み）が
+  // 表示され、得意タブもバッヂもまだ出ない（最終結果のみ公開する仕様）。
+  await expect(page.getByText(/系統を解析中…（36 \/ 40）/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("tab", { name: /得意な系統の譜面/ }),
+  ).toHaveCount(0);
+  await expect(page.getByText("得意なスピード譜面")).toHaveCount(0);
+
+  // ゲートを解放すると最終結果が公開され、進捗表示は消える。
+  releaseGate();
+  await expect(
+    page.getByRole("tab", { name: "得意な系統の譜面 (1)" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/系統を解析中/)).toHaveCount(0);
+});
+
+/**
+ * NPS フォールバックの母集団反転シナリオ:
+ * プレイ済みは全て NPS フォールバック（BeatLeader 404）で、スピード軸の
+ * 実効サンプルはプレイ済みだけの母集団では下限を超えるが、候補側の
+ * 極端な NPS（20）が同じ★帯に入ると正規化が縮み、下限を割って
+ * 最終結果では得意プロファイルが立たない。
+ */
+const buildNpsFlipScenario = (): {
+  npsByHash: Map<string, number>;
+  played: PlayerScoreEntry[];
+  candidates: PlayerScoreEntry[];
+} => {
+  const npsByHash = new Map<string, number>();
+  const played: PlayerScoreEntry[] = [];
+  const npsCycle = [5, 6, 7, 8, 9];
+  for (let index = 0; index < 24; index += 1) {
+    const hash = `nps-a-${index}`;
+    npsByHash.set(hash, npsCycle[index % npsCycle.length]);
+    played.push({
+      leaderboard: makeLeaderboard({
+        id: 5000 + index,
+        hash,
+        songName: `NPS Speed ${index}`,
+        stars: 8,
+      }),
+      score: makeScore(targetPlayer, 900_000 - index, 100, 97, daysAgo(30)),
+    });
+  }
+  for (let index = 0; index < 12; index += 1) {
+    const hash = `nps-b-${index}`;
+    npsByHash.set(hash, 5);
+    played.push({
+      leaderboard: makeLeaderboard({
+        id: 5100 + index,
+        hash,
+        songName: `NPS Slow ${index}`,
+        stars: 8,
+      }),
+      score: makeScore(targetPlayer, 890_000 - index, 90, 90, daysAgo(30)),
+    });
+  }
+  const candidates: PlayerScoreEntry[] = [];
+  for (let index = 0; index < 4; index += 1) {
+    const hash = `nps-cand-${index}`;
+    npsByHash.set(hash, 20);
+    candidates.push({
+      leaderboard: makeLeaderboard({
+        id: 5200 + index,
+        hash,
+        songName: `NPS Candidate ${index}`,
+        stars: 8,
+      }),
+      score: makeScore(competitor1, 960_000 - index, 300, 96, daysAgo(5)),
+    });
+  }
+  return { npsByHash, played, candidates };
+};
+
+test("母集団の変化で最終的にプロファイルが立たない場合はタブが出ず理由が表示される", async ({
+  page,
+}) => {
+  const scenario = buildNpsFlipScenario();
+  await installApiMocks(page, scenario.played, {
+    competitorScores: scenario.candidates,
+    npsByHash: scenario.npsByHash,
+  });
+  await runAnalysis(page);
+
+  const cards = page.getByRole("article");
+  await expect(cards).toHaveCount(4);
+
+  // 最終結果でサンプル不足として無効化され、理由が表示される。
+  // 得意タブは一度も出現せず、選択中タブが宙に浮くこともない。
+  await expect(
+    page.getByText(
+      "プレイ済み譜面のサンプルが不足しているため、得意な系統を判定できませんでした。",
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("tab", { name: /得意な系統の譜面/ }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
 });
