@@ -33,7 +33,7 @@ import {
 } from "../lib/categoryFeatures";
 import type { MapCategoryFeature } from "../lib/mapCategories";
 import {
-  buildStrengthProfile,
+  evaluateStrengthProfile,
   type StrengthProfile,
 } from "../lib/strengthProfile";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
@@ -115,14 +115,41 @@ interface MapRecommendationsState {
    * 系統特徴量（カテゴリマッチ用）。分析完了後の遅延フェーズで付与
    * されるため、完了直後は null（未取得）。取得が終わると（空でも）
    * Map が入る。ランキング計算には使わない表示・絞り込み専用の情報。
+   * 遅延フェーズの中間結果は公開せず、最終結果でのみ差し替える。
    */
   categoryFeatures: Map<number, MapCategoryFeature> | null;
   /**
-   * 得意プロファイル。遅延フェーズで算出する。サンプル不足などで
-   * 算出できない場合は null のまま（カテゴリマッチ機能は無効化）。
+   * 得意プロファイル。遅延フェーズの最終結果でのみ公開する。
+   * サンプル不足などで算出できない場合は null のまま
+   * （カテゴリマッチ機能は無効化）。
    */
   strengthProfile: StrengthProfile | null;
+  /** 系統特徴量の遅延フェーズの状態。 */
+  categoryPhase: CategoryPhase;
+  /** 遅延フェーズの取得進捗（解決済み件数 / 対象件数）。 */
+  categoryProgress: { loaded: number; total: number } | null;
+  /**
+   * 遅延フェーズ完了後に得意プロファイルを算出できなかった理由。
+   * 算出できた場合と、まだ完了していない場合は null。
+   */
+  categoryUnavailableReason: CategoryUnavailableReason | null;
 }
+
+/** 系統特徴量の遅延フェーズの状態遷移。 */
+export type CategoryPhase = "idle" | "loading" | "done";
+
+/**
+ * 得意プロファイルを算出できなかった理由（UI の理由表示用）。
+ * - fetch-failed: 系統データ自体がほぼ取得できなかった
+ * - low-coverage: 特徴量が付いたプレイ済み譜面の割合が不足
+ * - insufficient-samples: プレイ済み譜面のサンプル不足
+ * - no-strong-axis: 突出して得意な系統が検出できなかった
+ */
+export type CategoryUnavailableReason =
+  | "fetch-failed"
+  | "low-coverage"
+  | "insufficient-samples"
+  | "no-strong-axis";
 
 interface CompetitorMap {
   leaderboard: Leaderboard;
@@ -164,6 +191,9 @@ const EMPTY_STATE: MapRecommendationsState = {
   apiCallCount: 0,
   categoryFeatures: null,
   strengthProfile: null,
+  categoryPhase: "idle",
+  categoryProgress: null,
+  categoryUnavailableReason: null,
 };
 
 const median = (values: number[]): number => {
@@ -752,55 +782,102 @@ export const useMapRecommendations = (playerId: string) => {
           );
           const candidateTargets = [...finalImprovements, ...finalUnplayed]
             .map((recommendation) => targetOf(recommendation.leaderboard))
-            .filter((target) => !playedIds.has(target.leaderboardId));
-
-          const profileFrom = (
-            features: Map<number, MapCategoryFeature>,
-          ): StrengthProfile | null =>
-            buildStrengthProfile(
-              myEntries.map((entry) => ({
-                stars: entry.leaderboard.realm.stars,
-                gameMode: entry.leaderboard.difficulty.gameMode,
-                accuracy: entry.score.accuracy,
-                feature: features.get(entry.leaderboard.id) ?? null,
-              })),
-              (stars, gameMode) => ownCurve.predictAccuracy(stars, gameMode),
+            .filter(
+              (target, index, list) =>
+                !playedIds.has(target.leaderboardId) &&
+                list.findIndex(
+                  (other) => other.leaderboardId === target.leaderboardId,
+                ) === index,
             );
 
-          try {
-            // まず自分のプレイ済み譜面だけを取得し、得意プロファイルを
-            // 先に立てる（系統バッヂや専用タブの前提になるため）。
-            const playedRaw = await fetchRawCategoryData(playedTargets, {
-              isCancelled: () => cancelled,
-            });
+          // 進捗はプレイ済み分と候補分を通算で数える。
+          const totalTargets = playedTargets.length + candidateTargets.length;
+          let resolvedBase = 0;
+          const reportProgress = (resolved: number) => {
             if (cancelled) return;
-            const playedFeatures = buildCategoryFeatures(
-              playedTargets,
-              playedRaw,
-            );
             setState((current) => ({
               ...current,
-              categoryFeatures: playedFeatures,
-              strengthProfile: profileFrom(playedFeatures),
+              categoryProgress: {
+                loaded: resolvedBase + resolved,
+                total: totalTargets,
+              },
             }));
+          };
 
-            // 続いて候補譜面を取得する。NPS フォールバックの正規化は
-            // 母集団依存なので、最終状態ではプレイ済み＋候補の合算で
-            // 特徴量とプロファイルを再計算して一致させる。
+          setState((current) => ({
+            ...current,
+            categoryPhase: "loading",
+            categoryProgress: { loaded: 0, total: totalTargets },
+            categoryUnavailableReason: null,
+          }));
+
+          try {
+            // 取得はプレイ済み分→候補分の2段で行うが、中間結果は
+            // UI に公開しない（第1段だけで得意プロファイルを出すと、
+            // 候補の特徴量が無い「件数0の得意タブ」が先行表示され、
+            // 第2段の再計算でプロファイルが反転した際に表示が壊れる）。
+            // NPS フォールバックの正規化は母集団依存のため、公開する
+            // 特徴量は常にプレイ済み＋候補の合算母集団で算出した
+            // 最終結果のみとし、フェーズ間でぶれないようにする。
+            const playedRaw = await fetchRawCategoryData(playedTargets, {
+              isCancelled: () => cancelled,
+              onProgress: reportProgress,
+            });
+            if (cancelled) return;
+            resolvedBase = playedRaw.size;
+
             const candidateRaw = await fetchRawCategoryData(candidateTargets, {
               isCancelled: () => cancelled,
+              onProgress: reportProgress,
             });
             if (cancelled) return;
             const allTargets = [...playedTargets, ...candidateTargets];
             const allRaw = new Map([...playedRaw, ...candidateRaw]);
             const allFeatures = buildCategoryFeatures(allTargets, allRaw);
+            const evaluation = evaluateStrengthProfile(
+              myEntries.map((entry) => ({
+                stars: entry.leaderboard.realm.stars,
+                gameMode: entry.leaderboard.difficulty.gameMode,
+                accuracy: entry.score.accuracy,
+                feature: allFeatures.get(entry.leaderboard.id) ?? null,
+              })),
+              (stars, gameMode) => ownCurve.predictAccuracy(stars, gameMode),
+            );
+
+            // 算出できなかった場合は理由も一緒に公開し、UI 側で
+            // 「なぜ得意タブが出ないのか」を表示できるようにする。
+            // 特徴量が1件も取れていない場合は、ガード以前に取得自体が
+            // 失敗したとみなす（観測自体が無い場合はサンプル不足扱い）。
+            let unavailableReason: CategoryUnavailableReason | null = null;
+            if (!evaluation.profile) {
+              if (evaluation.reason === "no-observations") {
+                unavailableReason = "insufficient-samples";
+              } else if (allFeatures.size === 0) {
+                unavailableReason = "fetch-failed";
+              } else {
+                unavailableReason = evaluation.reason;
+              }
+            }
+
             setState((current) => ({
               ...current,
               categoryFeatures: allFeatures,
-              strengthProfile: profileFrom(allFeatures),
+              strengthProfile: evaluation.profile,
+              categoryPhase: "done",
+              categoryProgress: null,
+              categoryUnavailableReason: unavailableReason,
             }));
           } catch {
-            // カテゴリマッチは付加機能であり、失敗時は無効化されたままにする。
+            // カテゴリマッチは付加機能であり、失敗しても本体分析には
+            // 影響させない。ただし無言で終わらせず、取得できなかった
+            // ことを理由として公開する。
+            if (cancelled) return;
+            setState((current) => ({
+              ...current,
+              categoryPhase: "done",
+              categoryProgress: null,
+              categoryUnavailableReason: "fetch-failed",
+            }));
           }
         };
 

@@ -63,29 +63,68 @@ export interface StrengthProfile {
   featuredCount: number;
 }
 
+/** 得意プロファイルを算出できなかった理由（UI での理由表示に使う）。 */
+export type StrengthProfileUnavailableReason =
+  /** 有効な観測（stars > 0）が無い。 */
+  | "no-observations"
+  /** 特徴量カバー率が下限未満。 */
+  | "low-coverage"
+  /** プラスの軸はあるが、実効サンプルが下限に届く軸が無い。 */
+  | "insufficient-samples"
+  /** 平均残差がプラスの軸が無い（突出した得意軸が存在しない）。 */
+  | "no-strong-axis";
+
+/** 得意プロファイルの評価結果。profile が null のときは reason が入る。 */
+export interface StrengthProfileEvaluation {
+  profile: StrengthProfile | null;
+  reason: StrengthProfileUnavailableReason | null;
+  /** 特徴量カバー率（特徴量ありの観測 / 有効な観測）。 */
+  coverage: number;
+  /** 特徴量が付いた観測の件数。 */
+  featuredCount: number;
+  /** 有効な観測の件数。 */
+  validCount: number;
+}
+
 /**
- * 観測列と精度カーブの予測関数から得意プロファイルを算出する。
- * ガード（§2.3）に触れた場合は null を返す:
- * - 有効な観測（stars > 0）が無い
- * - 特徴量カバー率が MIN_FEATURE_COVERAGE 未満（機能全体を無効化）
- * - 実効サンプルが MIN_AXIS_EFFECTIVE_SAMPLES 以上の軸が無い、
- *   または平均残差がプラスの軸が無い（得意な軸が存在しない）
+ * 観測列と精度カーブの予測関数から得意プロファイルを評価する。
+ * ガード（§2.3）に触れた場合は profile が null になり、理由が返る:
+ * - 有効な観測（stars > 0）が無い（no-observations）
+ * - 特徴量カバー率が MIN_FEATURE_COVERAGE 未満（low-coverage、機能全体を無効化）
+ * - 平均残差がプラスの軸はあるが実効サンプルが下限未満（insufficient-samples）
+ * - 平均残差がプラスの軸が無い（no-strong-axis、得意な軸が存在しない）
  */
-export const buildStrengthProfile = (
+export const evaluateStrengthProfile = (
   observations: readonly PlayedMapObservation[],
   predictAccuracy: (stars: number, gameMode: string) => number,
-): StrengthProfile | null => {
+): StrengthProfileEvaluation => {
   const valid = observations.filter(
     (observation) =>
       Number.isFinite(observation.stars) && observation.stars > 0,
   );
-  if (valid.length === 0) return null;
+  if (valid.length === 0) {
+    return {
+      profile: null,
+      reason: "no-observations",
+      coverage: 0,
+      featuredCount: 0,
+      validCount: 0,
+    };
+  }
 
   const featured = valid.filter(
     (observation) => observation.feature !== null,
   );
   const coverage = featured.length / valid.length;
-  if (coverage < MIN_FEATURE_COVERAGE) return null;
+  if (coverage < MIN_FEATURE_COVERAGE) {
+    return {
+      profile: null,
+      reason: "low-coverage",
+      coverage,
+      featuredCount: featured.length,
+      validCount: valid.length,
+    };
+  }
 
   const weightedResiduals: Record<CategoryAxis, number> = {
     speed: 0,
@@ -128,7 +167,20 @@ export const buildStrengthProfile = (
       meanResiduals[axis] > 0,
   ).sort((a, b) => meanResiduals[b] - meanResiduals[a]);
   const chosen = candidates.slice(0, MAX_STRONG_AXES);
-  if (chosen.length === 0) return null;
+  if (chosen.length === 0) {
+    // プラスの軸自体が無いのか、プラスの軸はあるがサンプル不足なのかを
+    // 区別する（UI で無効化理由を出すため）。
+    const hasPositiveAxis = CATEGORY_AXES.some(
+      (axis) => meanResiduals[axis] > 0,
+    );
+    return {
+      profile: null,
+      reason: hasPositiveAxis ? "insufficient-samples" : "no-strong-axis",
+      coverage,
+      featuredCount: featured.length,
+      validCount: valid.length,
+    };
+  }
 
   const totalResidual = chosen.reduce(
     (sum, axis) => sum + meanResiduals[axis],
@@ -142,10 +194,27 @@ export const buildStrengthProfile = (
   }));
 
   return {
-    strongAxes,
-    meanResiduals,
-    effectiveSamples,
+    profile: {
+      strongAxes,
+      meanResiduals,
+      effectiveSamples,
+      coverage,
+      featuredCount: featured.length,
+    },
+    reason: null,
     coverage,
     featuredCount: featured.length,
+    validCount: valid.length,
   };
 };
+
+/**
+ * 観測列と精度カーブの予測関数から得意プロファイルを算出する。
+ * ガード（§2.3）に触れた場合は null を返す。理由が必要な場合は
+ * evaluateStrengthProfile を使うこと。
+ */
+export const buildStrengthProfile = (
+  observations: readonly PlayedMapObservation[],
+  predictAccuracy: (stars: number, gameMode: string) => number,
+): StrengthProfile | null =>
+  evaluateStrengthProfile(observations, predictAccuracy).profile;

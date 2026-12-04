@@ -174,6 +174,11 @@ const mapWithConcurrency = async <T>(
 export interface FetchRawCategoryDataOptions {
   concurrency?: number;
   isCancelled?: () => boolean;
+  /**
+   * 解決済み件数の進捗通知（重複を除いた対象件数ベース）。
+   * キャッシュ解決直後と、hash グループの処理が終わるたびに呼ばれる。
+   */
+  onProgress?: (resolved: number, total: number) => void;
 }
 
 /**
@@ -187,7 +192,11 @@ export const fetchRawCategoryData = async (
   targets: readonly CategoryFeatureTarget[],
   options: FetchRawCategoryDataOptions = {},
 ): Promise<Map<number, RawCategoryData>> => {
-  const { concurrency = CATEGORY_FETCH_CONCURRENCY, isCancelled } = options;
+  const {
+    concurrency = CATEGORY_FETCH_CONCURRENCY,
+    isCancelled,
+    onProgress,
+  } = options;
   const result = new Map<number, RawCategoryData>();
 
   const uniqueTargets = new Map<number, CategoryFeatureTarget>();
@@ -196,6 +205,11 @@ export const fetchRawCategoryData = async (
       uniqueTargets.set(target.leaderboardId, target);
     }
   }
+  const totalTargets = uniqueTargets.size;
+  let resolvedCount = 0;
+  const reportProgress = () => {
+    onProgress?.(resolvedCount, totalTargets);
+  };
 
   // まず永続キャッシュから解決する。
   const missing: CategoryFeatureTarget[] = [];
@@ -211,6 +225,8 @@ export const fetchRawCategoryData = async (
       }
     }),
   );
+  resolvedCount = result.size;
+  reportProgress();
   if (missing.length === 0) return result;
 
   // hash 単位にまとめる（1回の取得で全難易度分が返る）。
@@ -295,6 +311,8 @@ export const fetchRawCategoryData = async (
           );
         }
       }
+      resolvedCount += group.length;
+      reportProgress();
     },
   );
 

@@ -134,17 +134,20 @@ export const RecommendationResults = ({
     ],
   );
   const showStrongTab = strengthProfile !== null;
+  // 防御: 得意タブが表示されていないのに選択状態がそれを指していたら、
+  // 選択中タブの無い空パネルが残らないよう表示上は先頭タブに倒す。
+  const visibleTab = activeTab === 2 && !showStrongTab ? 0 : activeTab;
   const recommendations =
-    activeTab === 0
+    visibleTab === 0
       ? analysis.improvements
-      : activeTab === 1
+      : visibleTab === 1
         ? analysis.unplayed
         : strongList;
   const playerName = analysis.player?.name?.trim() || "";
   const tabLabel =
-    activeTab === 0
+    visibleTab === 0
       ? t("recommendations.improveCandidates")
-      : activeTab === 1
+      : visibleTab === 1
         ? t("recommendations.unplayedCandidates")
         : t("recommendations.strongTab");
   const categoryOptions: { value: CategoryFilter | "all"; label: string }[] = [
@@ -155,11 +158,14 @@ export const RecommendationResults = ({
     { value: "balanced", label: t("recommendations.categoryBalanced") },
   ];
   // 系統フィルタは、現在のタブの譜面に特徴量が1件でもある場合だけ出す。
+  // ただしフィルタ適用中は、特徴量の無いタブへ移っても状態を辿れる
+  // ようセレクトを表示し続ける。
   const categoryFilterAvailable =
     categoryFeatures !== null &&
     recommendations.some((recommendation) =>
       categoryFeatures.has(recommendation.leaderboard.id),
     );
+  const showCategoryFilter = categoryFilterAvailable || categoryFilter !== null;
   const sortOptions: { value: RecommendationSortKey; label: string }[] = [
     { value: "recommended", label: t("recommendations.sortRecommended") },
     { value: "deltaPp", label: t("recommendations.sortDeltaPp") },
@@ -294,7 +300,7 @@ export const RecommendationResults = ({
           }}
         >
           <Tabs
-            value={activeTab}
+            value={visibleTab}
             onChange={(_, value: number) => {
               setActiveTab(value);
               trackEvent({
@@ -384,7 +390,7 @@ export const RecommendationResults = ({
                     </MenuItem>
                   ))}
                 </Select>
-                {categoryFilterAvailable && (
+                {showCategoryFilter && (
                   <>
                     <Typography variant="caption" color="text.secondary">
                       {t("recommendations.categoryLabel")}
@@ -489,8 +495,8 @@ export const RecommendationResults = ({
 
         <Stack
           role="tabpanel"
-          id={`recommend-panel-${activeTab}`}
-          aria-labelledby={`recommend-tab-${activeTab}`}
+          id={`recommend-panel-${visibleTab}`}
+          aria-labelledby={`recommend-tab-${visibleTab}`}
           spacing={1.5}
         >
           <LayoutGroup>
@@ -588,7 +594,7 @@ export const RecommendationResults = ({
             <EmptyState
               isLoading={analysis.isLoading}
               isDone={analysis.phase === "done"}
-              activeTab={activeTab}
+              activeTab={visibleTab}
             />
           )}
         </Stack>
@@ -601,6 +607,41 @@ export const RecommendationResults = ({
             })}
           </Typography>
         )}
+
+        {/* 系統の遅延フェーズの進捗と結果は、リストの表示位置を
+            押し下げないよう結果エリアの最下部に控えめに出す。 */}
+        {analysis.categoryPhase === "loading" && (
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: "center" }}
+            role="status"
+          >
+            <SpinnerV2 size={14} />
+            <Typography variant="caption" color="text.secondary">
+              {t("recommendations.categoryAnalyzing", {
+                loaded: analysis.categoryProgress?.loaded ?? 0,
+                total: analysis.categoryProgress?.total ?? 0,
+              })}
+            </Typography>
+          </Stack>
+        )}
+        {analysis.categoryPhase === "done" &&
+          analysis.strengthProfile === null &&
+          analysis.categoryUnavailableReason !== null && (
+            <Alert severity="info">
+              {t(
+                analysis.categoryUnavailableReason === "fetch-failed"
+                  ? "recommendations.categoryUnavailableFetchFailed"
+                  : analysis.categoryUnavailableReason === "low-coverage"
+                    ? "recommendations.categoryUnavailableLowCoverage"
+                    : analysis.categoryUnavailableReason ===
+                        "insufficient-samples"
+                      ? "recommendations.categoryUnavailableInsufficientSamples"
+                      : "recommendations.categoryUnavailableNoStrongAxis",
+              )}
+            </Alert>
+          )}
       </Stack>
     </PlaylistExportProvider>
   );
