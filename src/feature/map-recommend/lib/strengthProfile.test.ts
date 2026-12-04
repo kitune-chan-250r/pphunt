@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CategoryMix, MapCategoryFeature } from "./mapCategories";
 import {
   buildStrengthProfile,
+  evaluateStrengthProfile,
   type PlayedMapObservation,
 } from "./strengthProfile";
 
@@ -174,5 +175,68 @@ describe("buildStrengthProfile", () => {
     const profile = buildStrengthProfile(played, predict(0.93));
     expect(profile).not.toBeNull();
     expect(profile!.strongAxes.map((entry) => entry.axis)).toEqual(["speed"]);
+  });
+});
+
+describe("evaluateStrengthProfile", () => {
+  it("算出できる場合は profile が入り reason は null", () => {
+    const evaluation = evaluateStrengthProfile(
+      [
+        ...observations(SPEED_MIX, 0.97, 18),
+        ...observations(TECH_MIX, 0.9, 9),
+        ...observations(ACC_MIX, 0.9, 9),
+      ],
+      predict(0.93),
+    );
+    expect(evaluation.profile).not.toBeNull();
+    expect(evaluation.reason).toBeNull();
+    expect(evaluation.coverage).toBe(1);
+    expect(evaluation.validCount).toBe(36);
+  });
+
+  it("有効な観測が無い場合は no-observations", () => {
+    const evaluation = evaluateStrengthProfile([], predict(0.93));
+    expect(evaluation.profile).toBeNull();
+    expect(evaluation.reason).toBe("no-observations");
+  });
+
+  it("カバー率が 50% 未満なら low-coverage", () => {
+    const evaluation = evaluateStrengthProfile(
+      [
+        ...observations(SPEED_MIX, 0.97, 10),
+        ...observations(SPEED_MIX, 0.97, 30, false),
+      ],
+      predict(0.93),
+    );
+    expect(evaluation.profile).toBeNull();
+    expect(evaluation.reason).toBe("low-coverage");
+    expect(evaluation.coverage).toBeCloseTo(0.25);
+    expect(evaluation.featuredCount).toBe(10);
+  });
+
+  it("プラスの軸はあるが実効サンプル不足なら insufficient-samples", () => {
+    const evaluation = evaluateStrengthProfile(
+      [
+        ...observations(SPEED_MIX, 0.99, 4),
+        ...observations(TECH_MIX, 0.9, 20),
+        ...observations(ACC_MIX, 0.9, 20),
+      ],
+      predict(0.93),
+    );
+    expect(evaluation.profile).toBeNull();
+    expect(evaluation.reason).toBe("insufficient-samples");
+  });
+
+  it("全軸の残差がマイナスなら no-strong-axis", () => {
+    const evaluation = evaluateStrengthProfile(
+      [
+        ...observations(SPEED_MIX, 0.9, 18),
+        ...observations(TECH_MIX, 0.9, 18),
+        ...observations(ACC_MIX, 0.9, 18),
+      ],
+      predict(0.93),
+    );
+    expect(evaluation.profile).toBeNull();
+    expect(evaluation.reason).toBe("no-strong-axis");
   });
 });

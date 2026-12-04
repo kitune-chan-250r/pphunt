@@ -233,4 +233,27 @@ describe("fetchRawCategoryData", () => {
     expect(raw.get(2)?.ratings?.tech).toBeCloseTo(8.39);
     expect(mockedGet).toHaveBeenCalledTimes(1);
   });
+
+  it("onProgress に解決済み件数が単調増加で通知され、最後は総数に一致する", async () => {
+    mockedGet.mockResolvedValue({ data: blBody });
+    const progress: Array<[number, number]> = [];
+    await fetchRawCategoryData(
+      [
+        target({ leaderboardId: 1, hash: "hash-a" }),
+        target({ leaderboardId: 2, hash: "hash-b" }),
+        target({ leaderboardId: 3, hash: "hash-c" }),
+      ],
+      {
+        onProgress: (resolved, total) => {
+          progress.push([resolved, total]);
+        },
+      },
+    );
+    expect(progress.length).toBeGreaterThan(0);
+    expect(progress[progress.length - 1]).toEqual([3, 3]);
+    for (let index = 1; index < progress.length; index += 1) {
+      expect(progress[index][0]).toBeGreaterThanOrEqual(progress[index - 1][0]);
+      expect(progress[index][1]).toBe(3);
+    }
+  });
 });
