@@ -84,8 +84,6 @@ const ja = {
       "突出して得意な系統は見つかりませんでした。",
     playlistDescription:
       "PPHuntで生成したプレイリスト（{{tabLabel}} / {{count}}譜面）",
-    playlistDescription:
-      "PPHuntで生成したプレイリスト（{{tabLabel}} / {{count}}譜面）",
     specifyPlayer: "プレイヤーIDを指定すると分析を開始します。",
     failedPlayers:
       "{{count}}人分のスコアを取得できませんでした。取得できたデータで分析を続けています。",
