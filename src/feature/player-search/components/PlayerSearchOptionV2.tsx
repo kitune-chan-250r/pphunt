@@ -51,7 +51,12 @@ export const PlayerSearchOptionV2 = ({
             <Stack
               direction="row"
               spacing={1}
-              sx={{ mt: 0.25, alignItems: "center", color: "text.secondary" }}
+              sx={{
+                mt: 0.25,
+                alignItems: "center",
+                color: "text.secondary",
+                cursor: "pointer",
+              }}
             >
               <CountryFlagV2 country={player.country} isDark={isDark} />
               <Box sx={{ fontSize: "0.75rem" }}>

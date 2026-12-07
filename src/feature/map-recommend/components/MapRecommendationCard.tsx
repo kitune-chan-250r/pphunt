@@ -1,18 +1,30 @@
-import {
-  Avatar,
-  Box,
-  Chip,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { useState } from "react";
+import { Avatar, Box, Chip, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { AsciiPanel } from "../../../common/ascii/AsciiPanel";
 import type { MapRecommendation } from "../hooks/useMapRecommendations";
+import {
+  BADGE_GLYPHS,
+  type RecommendationBadgeKey,
+} from "../lib/recommendationBadges";
+import { designTokens } from "../../player-search/components/pphuntThemeV2";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
+import { useTranslation } from "react-i18next";
 
 interface MapRecommendationCardProps {
   recommendation: MapRecommendation;
+  /** 根拠バッヂ（優先順位つき、最大2つ）。未指定時は「格上」だけを従来表示する。 */
+  badges?: readonly RecommendationBadgeKey[];
 }
+
+const BADGE_LABEL_KEYS = {
+  aboveCurve: "map.aboveCurve",
+  trending: "map.badgeTrending",
+  staple: "map.badgeStaple",
+  inReach: "map.badgeInReach",
+  bigGain: "map.badgeBigGain",
+  almostThere: "map.badgeAlmostThere",
+} as const;
 
 const numberFormat = new Intl.NumberFormat("en-US");
 
@@ -55,9 +67,15 @@ const formatDifficultyLabel = (gameMode: string, rawDifficulty: string) => {
 
 export const MapRecommendationCard = ({
   recommendation,
+  badges,
 }: MapRecommendationCardProps) => {
+  const { t } = useTranslation();
   const theme = useTheme();
+  const [detailOpen, setDetailOpen] = useState(false);
   const { leaderboard, competitor, myScore, kind, display } = recommendation;
+  const effectiveBadges: readonly RecommendationBadgeKey[] =
+    badges ?? (display?.isAboveCurve ? ["aboveCurve"] : []);
+  const toggleDetail = () => setDetailOpen((prev) => !prev);
   const { map, difficulty, realm } = leaderboard;
   const title = `${map.songName}${map.songSubName ? ` ${map.songSubName}` : ""}`;
 
@@ -78,6 +96,7 @@ export const MapRecommendationCard = ({
         "&:hover": {
           borderColor: "text.disabled",
         },
+        cursor: "pointer",
       }}
     >
       <Avatar
@@ -132,7 +151,9 @@ export const MapRecommendationCard = ({
           </Typography>
           <Chip
             size="small"
-            label={kind === "UNPLAYED" ? "未プレイ" : "更新候補"}
+            label={
+              kind === "UNPLAYED" ? t("map.unplayed") : t("map.improvement")
+            }
             color={kind === "UNPLAYED" ? "primary" : "default"}
             sx={{
               alignSelf: { xs: "flex-start", sm: "center" },
@@ -153,7 +174,8 @@ export const MapRecommendationCard = ({
             whiteSpace: "nowrap",
           }}
         >
-          {map.songAuthorName} ・ マップ: {map.levelAuthorName}
+          {map.songAuthorName} ・{" "}
+          {t("map.mapper", { name: map.levelAuthorName })}
         </Typography>
 
         <Stack
@@ -162,6 +184,46 @@ export const MapRecommendationCard = ({
           useFlexGap
           sx={{ mt: 1.5, alignItems: "center", flexWrap: "wrap" }}
         >
+          {effectiveBadges.map((badge) =>
+            badge === "aboveCurve" ? (
+              <Chip
+                key={badge}
+                size="small"
+                color="warning"
+                variant="outlined"
+                label={t(BADGE_LABEL_KEYS[badge])}
+                onClick={toggleDetail}
+                aria-expanded={detailOpen}
+                sx={{ borderRadius: 0 }}
+              />
+            ) : (
+              <Chip
+                key={badge}
+                size="small"
+                label={
+                  <Box component="span">
+                    <Box component="span" sx={{ mr: 0.5 }}>
+                      {BADGE_GLYPHS[badge]}
+                    </Box>
+                    {t(BADGE_LABEL_KEYS[badge])}
+                  </Box>
+                }
+                onClick={toggleDetail}
+                aria-expanded={detailOpen}
+                sx={{
+                  height: 24,
+                  borderRadius: 0,
+                  bgcolor:
+                    theme.palette.mode === "dark"
+                      ? designTokens.accentSoft.dark
+                      : designTokens.accentSoft.light,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  "& .MuiChip-label": { px: 1 },
+                }}
+              />
+            ),
+          )}
           <Chip
             size="small"
             variant="outlined"
@@ -174,23 +236,18 @@ export const MapRecommendationCard = ({
           <Chip
             size="small"
             variant="outlined"
-            label={`周辺 ${recommendation.appearanceCount}人がプレイ`}
+            label={t("map.nearbyPlayers", {
+              count: recommendation.appearanceCount,
+            })}
             sx={{ borderRadius: 0 }}
           />
           {display && display.recentPlayerCount > 0 && (
             <Chip
               size="small"
               variant="outlined"
-              label={`直近90日に ${display.recentPlayerCount}人`}
-              sx={{ borderRadius: 0 }}
-            />
-          )}
-          {display?.isAboveCurve && (
-            <Chip
-              size="small"
-              color="warning"
-              variant="outlined"
-              label="格上"
+              label={t("map.recentPlayers", {
+                count: display.recentPlayerCount,
+              })}
               sx={{ borderRadius: 0 }}
             />
           )}
@@ -229,11 +286,8 @@ export const MapRecommendationCard = ({
           pl: { xs: 0, sm: 2 },
         }}
       >
-        <Typography
-          variant="caption"
-          color="text.secondary"
-        >
-          参考 PP
+        <Typography variant="caption" color="text.secondary">
+          {t("map.referencePp")}
         </Typography>
         <Typography
           component="p"
@@ -254,32 +308,84 @@ export const MapRecommendationCard = ({
           </Typography>
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          周辺最高: {formatScore(competitor.score.modifiedScore)}
+          {t("map.bestNearby", {
+            score: formatScore(competitor.score.modifiedScore),
+          })}
         </Typography>
         <Typography variant="caption" color="text.secondary">
           {myScore
-            ? `自分: ${formatScore(myScore.modifiedScore)}`
+            ? t("map.myScore", {
+                score: formatScore(myScore.modifiedScore),
+              })
             : `${competitor.name} · #${numberFormat.format(competitor.rank)}`}
         </Typography>
         {display && (
           <>
             <Typography variant="caption" color="text.secondary">
-              予測 +ΔPP（周辺最高ベース）:{" "}
-              {display.predictedDeltaPpBest.toFixed(1)} PP
+              {t("map.predictedBestDelta", {
+                value: display.predictedDeltaPpBest.toFixed(1),
+              })}
             </Typography>
             {kind === "UNPLAYED" && (
               <Typography variant="caption" color="text.secondary">
-                予測 +ΔPP（中央値ベース）:{" "}
-                {display.predictedDeltaPpMedian.toFixed(1)} PP
+                {t("map.predictedMedianDelta", {
+                  value: display.predictedDeltaPpMedian.toFixed(1),
+                })}
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
-              予測精度（目安）:{" "}
-              {(display.predictedAccuracy * 100).toFixed(1)}%
+              {t("map.predictedAccuracy", {
+                value: (display.predictedAccuracy * 100).toFixed(1),
+              })}
             </Typography>
           </>
         )}
       </Stack>
+
+      {detailOpen && display && (
+        <Box
+          sx={{
+            gridColumn: "1 / -1",
+            borderTop: "1px dashed",
+            borderColor: "divider",
+            pt: 1.5,
+          }}
+        >
+          <Stack spacing={0.4}>
+            <Typography variant="caption" color="text.secondary">
+              {t("map.badgeReason", {
+                total: recommendation.appearanceCount,
+                recent: display.recentPlayerCount,
+              })}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t("map.targetMedian", {
+                accuracy: (display.competitorMedianAccuracy * 100).toFixed(1),
+                value: display.predictedDeltaPpMedian.toFixed(1),
+              })}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t("map.targetStretch", {
+                accuracy: (display.stretchAccuracy * 100).toFixed(1),
+                value: display.predictedDeltaPpStretch.toFixed(1),
+              })}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t("map.targetBest", {
+                accuracy: (display.competitorBestAccuracy * 100).toFixed(1),
+                value: display.predictedDeltaPpBest.toFixed(1),
+              })}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t("map.competitorBestDetail", {
+                name: competitor.name,
+                rank: numberFormat.format(competitor.rank),
+                accuracy: (display.competitorBestAccuracy * 100).toFixed(1),
+              })}
+            </Typography>
+          </Stack>
+        </Box>
+      )}
     </AsciiPanel>
   );
 };

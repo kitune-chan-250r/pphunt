@@ -68,9 +68,52 @@
         }
       }
     </script>
+    <style>
+      /* 静的フォールバック（#root 内）専用の最小スタイル。Reactマウント後は使われない。 */
+      .static-home {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 48px 20px;
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans",
+          "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+        line-height: 1.9;
+      }
+      .static-home h1 {
+        font-size: 1.5rem;
+        line-height: 1.5;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!--
+        静的フォールバック: JavaScript を実行しないクローラや読み込み直後の
+        ブラウザ向けに、ツールの説明をサーバー側HTMLとして置く。
+        React (createRoot) がマウントした時点でこの内容は置き換わるため、
+        通常の利用では表示されない。
+      -->
+      <main class="static-home">
+        <h1>PPHunt | ScoreSaber PP稼ぎ向けおすすめ譜面ツール（Beat Saber）</h1>
+        <p>
+          PPHuntは、ScoreSaberのプレイヤーデータを分析し、今の実力でPP（パフォーマンスポイント）を稼ぎやすいおすすめのランク譜面を提案する、無料のBeat Saber向けツールです。ログイン不要で、プレイヤー名を検索するだけですぐに使えます。
+        </p>
+        <h2>使い方</h2>
+        <ol>
+          <li>ScoreSaberのプレイヤー名を検索する</li>
+          <li>
+            あなたの実績と近い順位帯のプレイヤーのデータから、「すでにプレイした譜面のスコア更新でどれだけPPが伸びるか」と「未プレイ譜面でどれだけPPを獲得できそうか」を分析する
+          </li>
+          <li>
+            おすすめ譜面はプレイリストファイル（.bplist形式）で書き出して、ゲーム内にそのまま取り込める
+          </li>
+        </ol>
+        <h2>ScoreSaberのPPの仕組みと効率的な上げ方</h2>
+        <p>
+          PPが決まる仕組み（重み付け 0.965^(順位-1) や精度カーブ）と、効率よくPPを上げるための譜面の選び方は、ガイドページで解説しています。
+          <a href="/guide/">ScoreSaberでPPを稼ぐには？仕組みと効率的な上げ方ガイド | PPHunt</a>
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
