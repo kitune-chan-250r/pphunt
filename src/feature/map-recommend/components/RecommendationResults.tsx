@@ -34,6 +34,8 @@ import {
 import { buildRecommendationBadges } from "../lib/recommendationBadges";
 import {
   buildStrongSuitList,
+  categoryReferenceMix,
+  type CategoryAxis,
   type CategoryFilter,
 } from "../lib/mapCategories";
 import { MapRecommendationCard } from "./MapRecommendationCard";
@@ -134,6 +136,22 @@ export const RecommendationResults = ({
     ],
   );
   const showStrongTab = strengthProfile !== null;
+  // カテゴリチップのラベルは候補プール（両タブ）の平均構成比からの
+  // 偏りで決める。参照はプール全体で一度だけ計算し、全カードで共有する。
+  const categoryReference = useMemo(() => {
+    if (!categoryFeatures) return null;
+    const poolFeatures = [...analysis.improvements, ...analysis.unplayed]
+      .map((recommendation) =>
+        categoryFeatures.get(recommendation.leaderboard.id),
+      )
+      .filter((feature) => feature !== undefined);
+    return categoryReferenceMix(poolFeatures);
+  }, [categoryFeatures, analysis.improvements, analysis.unplayed]);
+  const strongAxes = useMemo<readonly CategoryAxis[]>(
+    () =>
+      strengthProfile?.strongAxes.map((strength) => strength.axis) ?? [],
+    [strengthProfile],
+  );
   // 防御: 得意タブが表示されていないのに選択状態がそれを指していたら、
   // 選択中タブの無い空パネルが残らないよう表示上は先頭タブに倒す。
   const visibleTab = activeTab === 2 && !showStrongTab ? 0 : activeTab;
@@ -202,16 +220,10 @@ export const RecommendationResults = ({
   );
 
   // 根拠バッヂはフィルタ前のタブ全件を母集団に相対判定する。
-  // 系統バッヂ用に特徴量と得意プロファイルも渡す。
+  // 系統の表示はカード側のカテゴリチップが担うため、ここでは扱わない。
   const badgeMap = useMemo(
-    () =>
-      buildRecommendationBadges(
-        recommendations,
-        categoryFeatures
-          ? { features: categoryFeatures, profile: strengthProfile }
-          : undefined,
-      ),
-    [recommendations, categoryFeatures, strengthProfile],
+    () => buildRecommendationBadges(recommendations),
+    [recommendations],
   );
 
   const isViewModified =
@@ -526,6 +538,8 @@ export const RecommendationResults = ({
                       categoryFeature={categoryFeatures?.get(
                         group.head.leaderboard.id,
                       )}
+                      categoryReference={categoryReference}
+                      strongAxes={strongAxes}
                     />
                     {group.others.length > 0 && (
                       <>
@@ -563,6 +577,8 @@ export const RecommendationResults = ({
                                 categoryFeature={categoryFeatures?.get(
                                   other.leaderboard.id,
                                 )}
+                                categoryReference={categoryReference}
+                                strongAxes={strongAxes}
                               />
                             ))}
                           </Stack>

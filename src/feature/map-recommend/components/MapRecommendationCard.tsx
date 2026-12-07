@@ -13,7 +13,13 @@ import {
   BADGE_GLYPHS,
   type RecommendationBadgeKey,
 } from "../lib/recommendationBadges";
-import type { MapCategoryFeature } from "../lib/mapCategories";
+import {
+  CATEGORY_GLYPHS,
+  categoryLabel,
+  type CategoryAxis,
+  type CategoryMix,
+  type MapCategoryFeature,
+} from "../lib/mapCategories";
 import { designTokens } from "../../player-search/components/pphuntThemeV2";
 import { trackEvent } from "../../../common/analytics/googleAnalytics";
 import { useTranslation } from "react-i18next";
@@ -22,8 +28,15 @@ interface MapRecommendationCardProps {
   recommendation: MapRecommendation;
   /** 根拠バッヂ（優先順位つき、最大2つ）。未指定時は「格上」だけを従来表示する。 */
   badges?: readonly RecommendationBadgeKey[];
-  /** 系統特徴量（カテゴリマッチ）。内訳表示に系統の構成比を出すために使う。 */
+  /** 系統特徴量（カテゴリマッチ）。カテゴリチップと内訳表示に使う。 */
   categoryFeature?: MapCategoryFeature;
+  /**
+   * カテゴリラベルの参照平均（候補プールの平均構成比）。
+   * ラベルはプール平均からの偏りで決めるため、特徴量とセットで渡す。
+   */
+  categoryReference?: CategoryMix | null;
+  /** プレイヤーの得意な軸。ラベルと一致したチップを「得意な◯◯譜面」として強調する。 */
+  strongAxes?: readonly CategoryAxis[];
 }
 
 const BADGE_LABEL_KEYS = {
@@ -33,10 +46,27 @@ const BADGE_LABEL_KEYS = {
   inReach: "map.badgeInReach",
   bigGain: "map.badgeBigGain",
   almostThere: "map.badgeAlmostThere",
-  strongSpeed: "map.badgeStrongSpeed",
-  strongTech: "map.badgeStrongTech",
-  strongAccuracy: "map.badgeStrongAccuracy",
 } as const;
+
+/** カテゴリチップの文言（得意軸と一致した場合は「得意な◯◯譜面」）。 */
+const CATEGORY_LABEL_KEYS = {
+  speed: "map.categorySpeedMap",
+  tech: "map.categoryTechMap",
+  accuracy: "map.categoryAccuracyMap",
+  balanced: "map.categoryBalancedMap",
+} as const;
+const CATEGORY_STRONG_LABEL_KEYS = {
+  speed: "map.badgeStrongSpeed",
+  tech: "map.badgeStrongTech",
+  accuracy: "map.badgeStrongAccuracy",
+} as const;
+
+/** 参照平均が無い場合のフォールバック（3軸均等）。 */
+const UNIFORM_MIX: CategoryMix = {
+  speed: 1 / 3,
+  tech: 1 / 3,
+  accuracy: 1 / 3,
+};
 
 const numberFormat = new Intl.NumberFormat("en-US");
 
@@ -81,6 +111,8 @@ export const MapRecommendationCard = ({
   recommendation,
   badges,
   categoryFeature,
+  categoryReference,
+  strongAxes,
 }: MapRecommendationCardProps) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -88,6 +120,17 @@ export const MapRecommendationCard = ({
   const { leaderboard, competitor, myScore, kind, display } = recommendation;
   const effectiveBadges: readonly RecommendationBadgeKey[] =
     badges ?? (display?.isAboveCurve ? ["aboveCurve"] : []);
+  // カテゴリチップ: 特徴量のある譜面すべてに、その譜面の系統を出す。
+  // ラベルがプレイヤーの得意な軸と一致する場合は「得意な◯◯譜面」と
+  // して強調し、なぜ得意な系統の譜面なのかを一目で伝える。
+  // 参照平均が渡されない単体利用では均等な構成比を参照にする。
+  const category = categoryFeature
+    ? categoryLabel(categoryFeature.mix, categoryReference ?? UNIFORM_MIX)
+    : null;
+  const categoryAxis: CategoryAxis | null =
+    category !== null && category !== "balanced" ? category : null;
+  const categoryMatched =
+    categoryAxis !== null && (strongAxes?.includes(categoryAxis) ?? false);
   const toggleDetail = () => setDetailOpen((prev) => !prev);
   const { map, difficulty, realm } = leaderboard;
   const title = `${map.songName}${map.songSubName ? ` ${map.songSubName}` : ""}`;
@@ -233,6 +276,41 @@ export const MapRecommendationCard = ({
                 }}
               />
             ),
+          )}
+          {category !== null && (
+            <Chip
+              size="small"
+              variant={categoryMatched ? "filled" : "outlined"}
+              label={
+                <Box component="span">
+                  <Box component="span" sx={{ mr: 0.5 }}>
+                    {CATEGORY_GLYPHS[category]}
+                  </Box>
+                  {t(
+                    categoryMatched && categoryAxis !== null
+                      ? CATEGORY_STRONG_LABEL_KEYS[categoryAxis]
+                      : CATEGORY_LABEL_KEYS[category],
+                  )}
+                </Box>
+              }
+              onClick={toggleDetail}
+              aria-expanded={detailOpen}
+              sx={{
+                height: 24,
+                borderRadius: 0,
+                ...(categoryMatched
+                  ? {
+                      bgcolor:
+                        theme.palette.mode === "dark"
+                          ? designTokens.accentSoft.dark
+                          : designTokens.accentSoft.light,
+                      border: "1px solid",
+                      borderColor: "divider",
+                    }
+                  : {}),
+                "& .MuiChip-label": { px: 1 },
+              }}
+            />
           )}
           <Chip
             size="small"
