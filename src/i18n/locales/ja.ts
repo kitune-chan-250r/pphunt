@@ -51,6 +51,7 @@ const ja = {
     country: "国",
     averageAccuracy: "平均精度",
     totalPp: "合計PP",
+    strongStyles: "得意傾向",
   },
   recommendations: {
     sortRecommended: "推薦順",
@@ -120,6 +121,10 @@ const ja = {
     badgeStrongSpeed: "得意なスピード譜面",
     badgeStrongTech: "得意なテック譜面",
     badgeStrongAccuracy: "得意な精度譜面",
+    categorySpeedMap: "スピード譜面",
+    categoryTechMap: "テック譜面",
+    categoryAccuracyMap: "精度譜面",
+    categoryBalancedMap: "バランス譜面",
     badgeCategoryReason:
       "系統の内訳（BeatLeader解析）: スピード {{speed}}% / テック {{tech}}% / 精度 {{accuracy}}%",
     badgeCategorySpeedOnly:

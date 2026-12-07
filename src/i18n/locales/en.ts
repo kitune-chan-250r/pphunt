@@ -53,6 +53,7 @@ const en = {
     country: "Country",
     averageAccuracy: "Average accuracy",
     totalPp: "Total PP",
+    strongStyles: "Strong styles",
   },
   recommendations: {
     sortRecommended: "Recommended",
@@ -121,6 +122,10 @@ const en = {
     badgeStrongSpeed: "Strong suit: speed",
     badgeStrongTech: "Strong suit: tech",
     badgeStrongAccuracy: "Strong suit: accuracy",
+    categorySpeedMap: "Speed map",
+    categoryTechMap: "Tech map",
+    categoryAccuracyMap: "Accuracy map",
+    categoryBalancedMap: "Balanced map",
     badgeCategoryReason:
       "Style mix (BeatLeader analysis): speed {{speed}}% / tech {{tech}}% / accuracy {{accuracy}}%",
     badgeCategorySpeedOnly:
