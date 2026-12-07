@@ -57,8 +57,11 @@ export interface CategoryRatings {
  */
 export const DOMINANT_AXIS_MIN_SHARE = 0.45;
 
-/** 「得意な系統の譜面」タブに載せる適合度の下限（3軸均等な譜面の適合度）。 */
-export const UNIFORM_FIT = 1 / 3;
+/**
+ * 「得意な系統の譜面」タブの選出に必要な、特徴量あり候補の最小件数。
+ * これ未満では「上位 1/4」という相対選出の粒度が粗すぎるため選出しない。
+ */
+export const MIN_STRONG_SUITE_CANDIDATES = 4;
 
 /** 「得意な系統の譜面」タブの最大件数（他タブの上限と揃える）。 */
 export const MAX_STRONG_SUITE = 50;
@@ -108,7 +111,10 @@ export const dominantAxis = (
 /**
  * 得意プロファイルへの適合度。得意な軸（プロファイルの重みを持つ軸）
  * について「重み × 構成比」の合計を取る。得意でない軸の重みは 0。
- * 3軸均等な譜面では重みの合計が 1 のため適合度はちょうど 1/3 になる。
+ * 3軸均等な譜面では重みの合計が 1 のため適合度はちょうど 1/3 になるが、
+ * 実データの構成比は accuracy 寄りに偏って分布するため、適合度の絶対値
+ * 自体に意味は持たせず、選出は候補プール内での相対比較で行う
+ * （{@link buildStrongSuitList} 参照）。
  */
 export const categoryFit = (
   mix: CategoryMix,
@@ -125,10 +131,20 @@ export const categoryFit = (
  * 「得意な系統の譜面」タブの選出（Phase 2 (b) のタブ形式）。
  *
  * 候補プールは両タブ（スコア更新候補→未プレイ候補の順に連結したもの）
- * とし、特徴量がある候補について適合度を計算する。適合度が均等な譜面の
- * 基準（1/3）を厳密に上回るものだけを残し、適合度降順、同点は候補
- * プール内の元の順序（＝既存タブの v3 順序）でタイブレークする。
- * 既存タブの内容・順序には一切影響しない。
+ * とし、特徴量がある候補について適合度を計算する。選出は絶対閾値では
+ * なくプール内の相対順位で行い、適合度の上位 1/4（境界の同点を含む）を
+ * 残す。絶対閾値（旧: 均等な譜面の適合度 1/3）では、構成比の分布が
+ * accuracy 寄りに偏っているため speed / tech が得意なプレイヤーでは
+ * プール全体の最大値自体が閾値に届かず、常時 0 件になっていた
+ * （2026-12-07 の実データ診断: fox100 のプール 96 件で最大 0.330）。
+ * 相対選出は根拠バッヂの「タブ内上位 1/4」方式と揃えたもので、
+ * プレイヤー・プールによらず「候補の中で得意な系統に最も寄った譜面」
+ * が選ばれる。
+ *
+ * ただし、特徴量がある候補が MIN_STRONG_SUITE_CANDIDATES 未満の場合と、
+ * 適合度が全件同値（ばらつきが無く優劣を付けられない）場合は選出しない。
+ * 並びは適合度降順、同点は候補プール内の元の順序（＝既存タブの v3 順序）
+ * でタイブレークする。既存タブの内容・順序には一切影響しない。
  */
 export const buildStrongSuitList = (
   improvements: readonly MapRecommendation[],
@@ -142,13 +158,26 @@ export const buildStrongSuitList = (
   pool.forEach((recommendation, index) => {
     const feature = features.get(recommendation.leaderboard.id);
     if (!feature) return;
-    const fit = categoryFit(feature.mix, profile);
-    if (fit > UNIFORM_FIT + 1e-9) {
-      scored.push({ recommendation, fit, index });
-    }
+    scored.push({
+      recommendation,
+      fit: categoryFit(feature.mix, profile),
+      index,
+    });
   });
-  scored.sort((a, b) => b.fit - a.fit || a.index - b.index);
-  return scored
+  if (scored.length < MIN_STRONG_SUITE_CANDIDATES) return [];
+
+  const fitsDescending = scored
+    .map((entry) => entry.fit)
+    .sort((a, b) => b - a);
+  // 適合度にばらつきが無ければ「より合っている」候補は存在しない。
+  if (fitsDescending[0] - fitsDescending[fitsDescending.length - 1] <= 1e-9) {
+    return [];
+  }
+  const quartileCount = Math.ceil(scored.length / 4);
+  const threshold = fitsDescending[quartileCount - 1];
+  const selected = scored.filter((entry) => entry.fit >= threshold - 1e-9);
+  selected.sort((a, b) => b.fit - a.fit || a.index - b.index);
+  return selected
     .slice(0, MAX_STRONG_SUITE)
     .map(({ recommendation }) => recommendation);
 };

@@ -79,7 +79,7 @@ describe("buildStrengthProfile", () => {
       [
         ...observations(SPEED_MIX, 0.97, 20),
         ...observations(TECH_MIX, 0.96, 20),
-        ...observations(ACC_MIX, 0.95, 20),
+        ...observations(ACC_MIX, 0.94, 20),
       ],
       predict(0.93),
     );
@@ -114,7 +114,8 @@ describe("buildStrengthProfile", () => {
     expect(profile).toBeNull();
   });
 
-  it("全軸の残差がマイナスなら得意な軸は無い（null）", () => {
+  it("全軸の残差に差が無ければ得意な軸は無い（null）", () => {
+    // 全軸とも同じ残差（−0.03）では、中心化すると全軸 0 になり差が付かない。
     const profile = buildStrengthProfile(
       [
         ...observations(SPEED_MIX, 0.9, 18),
@@ -124,6 +125,48 @@ describe("buildStrengthProfile", () => {
       predict(0.93),
     );
     expect(profile).toBeNull();
+  });
+
+  it("全軸の残差がマイナスでも全体平均を上回る軸は得意になる", () => {
+    // 実データ診断（2026-12-07）: 残差の全体平均はプレイヤーごとに
+    // 0 からずれる（実測 −0.006〜−0.087）。全軸マイナスでも相対的に
+    // 高い軸は存在しうるため、絶対水準ではなく全体平均との差で判定する。
+    const profile = buildStrengthProfile(
+      [
+        ...observations(SPEED_MIX, 0.96, 18),
+        ...observations(TECH_MIX, 0.9, 18),
+        ...observations(ACC_MIX, 0.9, 18),
+      ],
+      predict(0.97),
+    );
+    expect(profile).not.toBeNull();
+    expect(profile!.strongAxes.map((entry) => entry.axis)).toEqual(["speed"]);
+    // 中心化後の値（全体平均 −0.05 との差）が返る。
+    expect(profile!.strongAxes[0].meanResidual).toBeCloseTo(0.025, 3);
+    expect(profile!.meanResiduals.tech).toBeLessThan(0);
+  });
+
+  it("残差全体のシフトに対して選出される軸と重みは不変", () => {
+    const fixture = [
+      ...observations(SPEED_MIX, 0.96, 18),
+      ...observations(TECH_MIX, 0.9, 18),
+      ...observations(ACC_MIX, 0.9, 18),
+    ];
+    const lower = buildStrengthProfile(fixture, predict(0.93));
+    const higher = buildStrengthProfile(fixture, predict(0.97));
+    expect(lower).not.toBeNull();
+    expect(higher).not.toBeNull();
+    expect(higher!.strongAxes.map((entry) => entry.axis)).toEqual(
+      lower!.strongAxes.map((entry) => entry.axis),
+    );
+    expect(higher!.strongAxes[0].weight).toBeCloseTo(
+      lower!.strongAxes[0].weight,
+      9,
+    );
+    expect(higher!.strongAxes[0].meanResidual).toBeCloseTo(
+      lower!.strongAxes[0].meanResidual,
+      9,
+    );
   });
 
   it("観測が無い・stars が不正な観測だけなら null", () => {
@@ -154,7 +197,8 @@ describe("buildStrengthProfile", () => {
     );
     expect(profile).not.toBeNull();
     expect(profile!.strongAxes[0].axis).toBe("speed");
-    expect(profile!.strongAxes[0].meanResidual).toBeCloseTo(0.04, 1);
+    // 中心化後の値: speed の平均残差 0.0225 − 全体平均 −0.0067 ≒ 0.029。
+    expect(profile!.strongAxes[0].meanResidual).toBeCloseTo(0.029, 2);
   });
 
   it("フォールバック特徴量（スピード軸のみ）でもスピードの得意が測れる", () => {
@@ -227,7 +271,7 @@ describe("evaluateStrengthProfile", () => {
     expect(evaluation.reason).toBe("insufficient-samples");
   });
 
-  it("全軸の残差がマイナスなら no-strong-axis", () => {
+  it("全軸の残差に差が無ければ no-strong-axis", () => {
     const evaluation = evaluateStrengthProfile(
       [
         ...observations(SPEED_MIX, 0.9, 18),
