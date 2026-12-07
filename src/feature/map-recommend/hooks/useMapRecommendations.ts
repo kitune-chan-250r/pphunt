@@ -42,6 +42,14 @@ export interface RecommendationDisplay {
   predictedDeltaPpMedian: number;
   /** 個人の精度–stars カーブによる予測精度（0–1、目安）。 */
   predictedAccuracy: number;
+  /** 周辺プレイヤーの精度の中央値（観測値、0–1）。 */
+  competitorMedianAccuracy: number;
+  /** 周辺最高の精度（観測値、0–1）。 */
+  competitorBestAccuracy: number;
+  /** ストレッチ目標の精度（予測精度 + 1%、0–1）。 */
+  stretchAccuracy: number;
+  /** ストレッチ目標の精度を自分が出した場合の予測 +ΔPP。 */
+  predictedDeltaPpStretch: number;
   /** 競合者最高精度が予測精度を大きく上回る譜面（「格上」タグ）。 */
   isAboveCurve: boolean;
   /** 直近90日にこの譜面をプレイした周辺プレイヤーの人数。 */
@@ -114,6 +122,10 @@ const HASH_CHECK_RESERVE = MAX_RECOMMENDATIONS;
 const NEIGHBOUR_CACHE_KEY_PREFIX = "neighbour-scores-v3:";
 /** 「格上」と判定する、競合者最高精度と予測精度の差（DESIGN_V3.md §3.4）。 */
 const ABOVE_CURVE_ACCURACY_GAP = 0.04;
+/** ストレッチ目標として予測精度に上乗せする幅（表示用、根拠バッヂの内訳）。 */
+const STRETCH_ACCURACY_STEP = 0.01;
+/** ストレッチ目標の精度の上限。PP カーブの外挿が暴れない範囲に留める。 */
+const STRETCH_ACCURACY_CAP = 0.999;
 
 const EMPTY_STATE: MapRecommendationsState = {
   playerId: "",
@@ -526,10 +538,18 @@ export const useMapRecommendations = (playerId: string) => {
                 replacedPp,
               ),
             );
+          const stretchAccuracy = Math.min(
+            predictedAccuracy + STRETCH_ACCURACY_STEP,
+            STRETCH_ACCURACY_CAP,
+          );
           return {
             predictedDeltaPpBest: deltaFor(bestAccuracy),
             predictedDeltaPpMedian: deltaFor(medianAccuracy),
             predictedAccuracy,
+            competitorMedianAccuracy: medianAccuracy,
+            competitorBestAccuracy: bestAccuracy,
+            stretchAccuracy,
+            predictedDeltaPpStretch: deltaFor(stretchAccuracy),
             isAboveCurve:
               bestAccuracy - predictedAccuracy >= ABOVE_CURVE_ACCURACY_GAP,
             recentPlayerCount: countRecentPlayers(
