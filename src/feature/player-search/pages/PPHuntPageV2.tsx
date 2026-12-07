@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { motion, useReducedMotion } from "framer-motion";
 import { usePlayerSearch } from "../hooks/usePlayerSearch";
+import { useStarredPlayers } from "../hooks/useStarredPlayers";
 import { DarkModeIconV2, LightModeIconV2 } from "../components/PPHuntIconsV2";
 import { PlayerSearchBarV2 } from "../components/PlayerSearchBarV2";
 import { PPHuntWordmarkV2 } from "../components/PPHuntWordmarkV2";
@@ -77,6 +78,16 @@ export const PPHuntPageV2 = () => {
     setPlayerSearchString(player.name);
   };
 
+  const { starredPlayers, isStarred, toggleStar } = useStarredPlayers();
+
+  const handleToggleStar = (player: Player) => {
+    const added = toggleStar(player);
+    trackEvent({
+      event: "player_star_toggled",
+      action: added ? "add" : "remove",
+    });
+  };
+
   const shouldAnimate = !reduceMotion;
   const entranceEase = [0.22, 1, 0.36, 1] as const;
 
@@ -116,11 +127,12 @@ export const PPHuntPageV2 = () => {
                       supportedLanguage === event.target.value,
                   );
                   if (nextLanguage) {
-                    void changeAppLanguage(nextLanguage).catch((error: unknown) =>
-                      console.error(
-                        "[PPHuntPageV2] Failed to change language.",
-                        error,
-                      ),
+                    void changeAppLanguage(nextLanguage).catch(
+                      (error: unknown) =>
+                        console.error(
+                          "[PPHuntPageV2] Failed to change language.",
+                          error,
+                        ),
                     );
                   }
                 }}
@@ -207,6 +219,9 @@ export const PPHuntPageV2 = () => {
                 value={playerSearchString}
                 isSearching={isSearching}
                 errorMessage={searchError}
+                starredPlayers={starredPlayers}
+                isStarred={isStarred}
+                onToggleStar={handleToggleStar}
                 onChange={handlePlayerSearchStringChange}
                 onClear={clearSearch}
                 onSubmit={handleSubmit}

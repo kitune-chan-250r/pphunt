@@ -14,6 +14,11 @@ export function ClearIconV2() {
   return <Glyph char="✕" size="0.95em" />;
 }
 
+/** ☆ = 未登録、★ = ☆リストに登録済み（候補行のトグルボタン）。 */
+export function StarIconV2({ filled }: { filled: boolean }) {
+  return <Glyph char={filled ? "★" : "☆"} size="1.05em" />;
+}
+
 export function LightModeIconV2() {
   return <Glyph char="◉" size="1.1em" />;
 }
@@ -28,11 +33,7 @@ export function RankIconV2() {
 
 export function ExternalLinkIconV2() {
   return (
-    <Glyph
-      char="↗"
-      size="0.8em"
-      sx={{ ml: 0.5, verticalAlign: "baseline" }}
-    />
+    <Glyph char="↗" size="0.8em" sx={{ ml: 0.5, verticalAlign: "baseline" }} />
   );
 }
 

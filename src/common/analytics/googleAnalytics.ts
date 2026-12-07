@@ -11,6 +11,10 @@ type AnalyticsEvent =
       event: "player_selected";
     }
   | {
+      event: "player_star_toggled";
+      action: "add" | "remove";
+    }
+  | {
       event: "recommendation_analysis_started";
     }
   | {
@@ -44,9 +48,7 @@ type AnalyticsEvent =
 const GA4_MEASUREMENT_ID = "G-JQRSE94FW4";
 let initialized = false;
 
-export const getQueryLengthBucket = (
-  query: string,
-): "3-5" | "6-10" | "11+" => {
+export const getQueryLengthBucket = (query: string): "3-5" | "6-10" | "11+" => {
   if (query.length <= 5) return "3-5";
   if (query.length <= 10) return "6-10";
   return "11+";

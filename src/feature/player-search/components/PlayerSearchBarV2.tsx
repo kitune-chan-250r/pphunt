@@ -48,6 +48,10 @@ export interface PlayerSearchBarV2Props {
   isSearching?: boolean;
   errorMessage?: string | null;
   compact?: boolean;
+  /** ☆登録済みプレイヤー。入力が空のときの候補として表示する。 */
+  starredPlayers?: Player[];
+  isStarred?: (playerId: string) => boolean;
+  onToggleStar?: (player: Player) => void;
   onChange: (nextValue: string) => void;
   onClear: () => void;
   onSubmit: () => void;
@@ -65,6 +69,9 @@ export const PlayerSearchBarV2 = ({
   isSearching = false,
   errorMessage = null,
   compact = false,
+  starredPlayers = [],
+  isStarred,
+  onToggleStar,
   onChange,
   onClear,
   onSubmit,
@@ -74,6 +81,16 @@ export const PlayerSearchBarV2 = ({
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // With no text typed, the candidate list shows the ☆-starred players
+  // instead of search results; typing replaces them with live matches.
+  const displayOptions =
+    value.length === 0 ? starredPlayers : autoCompleteOptions;
+  // Focus opens the popup whenever ☆ players exist so an empty focused
+  // field always lists them. The flag must not depend on the current text:
+  // the clear button focuses the input in the same tick as the state
+  // update, and MUI's focus handler still reads the previous render's prop.
+  const openOnFocus = starredPlayers.length > 0;
 
   const handleClearClick = useCallback(() => {
     onClear();
@@ -105,10 +122,10 @@ export const PlayerSearchBarV2 = ({
 
     // Plain Enter with candidates on screen selects the top candidate,
     // instead of merely closing the candidate list.
-    if (autoCompleteOptions.length > 0 && onPlayerSelect) {
+    if (displayOptions.length > 0 && onPlayerSelect) {
       event.preventDefault();
       event.stopPropagation();
-      onPlayerSelect(autoCompleteOptions[0]);
+      onPlayerSelect(displayOptions[0]);
       return;
     }
 
@@ -204,7 +221,8 @@ export const PlayerSearchBarV2 = ({
       sx={{ width: "100%", maxWidth: 584, alignItems: "stretch" }}
     >
       <Autocomplete
-        options={autoCompleteOptions}
+        options={displayOptions}
+        openOnFocus={openOnFocus}
         // Two players can share a display name, so key the list by player id
         // rather than MUI's default label-based key.
         getOptionKey={(option) =>
@@ -230,6 +248,10 @@ export const PlayerSearchBarV2 = ({
             props={props}
             option={option}
             isDark={isDark}
+            isStarred={
+              typeof option === "string" ? false : isStarred?.(option.id)
+            }
+            onToggleStar={onToggleStar}
           />
         )}
         loading={isSearching}
