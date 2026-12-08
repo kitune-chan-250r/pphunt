@@ -1,30 +1,64 @@
-import { Box, Stack } from "@mui/material";
-import type { HTMLAttributes, Key } from "react";
+import { Box, IconButton, Stack } from "@mui/material";
+import type { HTMLAttributes, KeyboardEvent, MouseEvent, Key } from "react";
 import { CountryFlagV2 } from "./CountryFlagV2";
+import { StarIconV2 } from "./PPHuntIconsV2";
 import { designTokens } from "./pphuntThemeV2";
 import type { Player } from "../../scoresaber/types/PlayerSearchResult";
+import { useTranslation } from "react-i18next";
 
 export interface PlayerSearchOptionV2Props {
   props: HTMLAttributes<HTMLLIElement> & { key: Key };
   option: Player | string;
   isDark: boolean;
+  /** ☆リストに登録済みなら true（★を表示）。 */
+  isStarred?: boolean;
+  /** ☆ボタン押下時のトグル。未指定ならボタンを表示しない。 */
+  onToggleStar?: (player: Player) => void;
 }
 
 /**
  * Extracted option renderer for the Autocomplete list.
- * Shows avatar, name and country flag + rank, matching ScoreSaber's player rows.
+ * Shows avatar, name and country flag + rank, matching ScoreSaber's player rows,
+ * plus a ☆ toggle button that stars (or unstars) the player without selecting it.
  */
 export const PlayerSearchOptionV2 = ({
   props,
   option,
   isDark,
+  isStarred = false,
+  onToggleStar,
 }: PlayerSearchOptionV2Props) => {
+  const { t } = useTranslation();
   const { key, ...rest } = props;
   const player = typeof option === "string" ? null : option;
 
+  // The row itself selects the player, so keep the star button's events
+  // from bubbling up to the <li>. preventDefault on mousedown keeps focus
+  // in the search input, which keeps the candidate list open while starring.
+  const handleStarMouseDown = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const handleStarClick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (player) onToggleStar?.(player);
+  };
+  const handleStarKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    // Space would scroll the listbox and Enter would select the row.
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (player) onToggleStar?.(player);
+    }
+  };
+
   return (
     <li key={key} {...rest}>
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        sx={{ alignItems: "center", width: "100%" }}
+      >
         {player ? (
           <Box
             component="img"
@@ -42,7 +76,7 @@ export const PlayerSearchOptionV2 = ({
           />
         ) : null}
 
-        <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
           <Box sx={{ fontSize: "0.9375rem", fontWeight: 500 }}>
             {typeof option === "string" ? option : player?.name}
           </Box>
@@ -65,6 +99,36 @@ export const PlayerSearchOptionV2 = ({
             </Stack>
           ) : null}
         </Box>
+
+        {player && onToggleStar ? (
+          // A native title instead of MUI Tooltip: a Tooltip popper rendered
+          // inside the listbox would overlap the button and block clicks.
+          <IconButton
+            type="button"
+            size="small"
+            title={t(isStarred ? "search.unstar" : "search.star")}
+            aria-label={t(isStarred ? "search.unstar" : "search.star")}
+            aria-pressed={isStarred}
+            onMouseDown={handleStarMouseDown}
+            onClick={handleStarClick}
+            onKeyDown={handleStarKeyDown}
+            sx={{
+              flexShrink: 0,
+              color: isStarred
+                ? isDark
+                  ? designTokens.accent.dark
+                  : designTokens.accent.light
+                : "text.secondary",
+              "&:hover": {
+                color: isDark
+                  ? designTokens.accent.dark
+                  : designTokens.accent.light,
+              },
+            }}
+          >
+            <StarIconV2 filled={isStarred} />
+          </IconButton>
+        ) : null}
       </Stack>
     </li>
   );

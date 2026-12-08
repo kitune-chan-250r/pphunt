@@ -1,4 +1,11 @@
 import type { MapRecommendation } from "../hooks/useMapRecommendations";
+import {
+  categoryLabel,
+  UNIFORM_CATEGORY_MIX,
+  type CategoryFilter,
+  type CategoryMix,
+  type MapCategoryFeature,
+} from "./mapCategories";
 
 /**
  * 推薦リストの表示変換（提案5: ソート／フィルタ＋同一曲まとめ）。
@@ -23,6 +30,22 @@ export interface RecommendationViewOptions {
   maxStars: number | null;
   /** 同じ曲（`leaderboard.map.id`）の複数難易度を1グループにまとめる。 */
   groupBySong: boolean;
+  /**
+   * 系統フィルタ（null = 無制限）。指定時は特徴量がある譜面だけを
+   * 対象に、カテゴリラベルが選択した系統に一致する譜面へ絞り込む。
+   * 判定はカードのカテゴリチップと同じ {@link categoryLabel} を使い、
+   * チップの表示とフィルタの該当可否を一致させる。並び順は変えない
+   * （カテゴリマッチ (c)、TECH_CATEGORY_MATCH §3）。
+   */
+  category?: CategoryFilter | null;
+  /** 系統フィルタの判定に使う特徴量（leaderboard.id がキー）。 */
+  categoryFeatures?: ReadonlyMap<number, MapCategoryFeature>;
+  /**
+   * 系統フィルタの判定に使う参照平均（候補プールの平均構成比）。
+   * カードのカテゴリチップに渡すものと同じ値を共有する。省略時は
+   * 3軸均等（UNIFORM_CATEGORY_MIX）を参照にする。
+   */
+  categoryReference?: CategoryMix | null;
 }
 
 export interface RecommendationGroup {
@@ -76,6 +99,22 @@ const passesFilter = (
   }
   if (options.maxStars !== null && stars > options.maxStars) {
     return false;
+  }
+  if (options.category) {
+    const feature = options.categoryFeatures?.get(
+      recommendation.leaderboard.id,
+    );
+    // 系統フィルタは特徴量のある譜面だけが対象。カテゴリチップと
+    // 同じラベル判定（参照平均からの偏り）で一致を判定する。
+    if (
+      !feature ||
+      categoryLabel(
+        feature.mix,
+        options.categoryReference ?? UNIFORM_CATEGORY_MIX,
+      ) !== options.category
+    ) {
+      return false;
+    }
   }
   return true;
 };
