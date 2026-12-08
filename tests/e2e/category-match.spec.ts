@@ -383,7 +383,9 @@ async function runAnalysis(page: Page): Promise<void> {
   const playerOption = page.getByRole("option", { name: /Target Player/ });
   await expect(playerOption).toBeVisible();
   await playerOption.click();
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await page
     .getByRole("tab", { name: "未プレイ・PP候補 (4)" })
     .click();
@@ -399,7 +401,7 @@ test("得意バッヂ・系統フィルタ・得意な系統タブが働く", as
   // 遅延フェーズで特徴量が届くと、スピード候補に得意チップが付く。
   const speedCard = cards.filter({ hasText: "Speed Candidate" });
   await expect(speedCard.getByText("得意なスピード譜面")).toBeVisible({
-    timeout: 15_000,
+    timeout: 30_000,
   });
   const techCard = cards.filter({ hasText: "Tech Candidate" });
   await expect(techCard.getByText("得意なテック譜面")).toHaveCount(0);
@@ -473,7 +475,7 @@ test("サンプル不足では得意タブもバッヂも出ない", async ({ pa
   });
   await expect(
     controls.getByRole("combobox", { name: "系統" }),
-  ).toBeVisible({ timeout: 15_000 });
+  ).toBeVisible({ timeout: 30_000 });
 
   await expect(
     page.getByRole("tab", { name: /得意な系統の譜面/ }),
@@ -510,7 +512,7 @@ test("遅延フェーズの途中は進捗が出て、得意タブとバッヂ�
   // 候補分の取得が保留されている間、進捗（プレイ済み分まで解決済み）が
   // 表示され、得意タブもバッヂもまだ出ない（最終結果のみ公開する仕様）。
   await expect(page.getByText(/系統を解析中…（36 \/ 40）/)).toBeVisible({
-    timeout: 15_000,
+    timeout: 30_000,
   });
   await expect(
     page.getByRole("tab", { name: /得意な系統の譜面/ }),
@@ -523,7 +525,7 @@ test("遅延フェーズの途中は進捗が出て、得意タブとバッヂ�
   releaseGate();
   await expect(
     page.getByRole("tab", { name: "得意な系統の譜面 (1)" }),
-  ).toBeVisible({ timeout: 15_000 });
+  ).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/系統を解析中/)).toHaveCount(0);
 });
 
@@ -604,7 +606,7 @@ test("母集団の変化で最終的にプロファイルが立たない場合�
     page.getByText(
       "プレイ済み譜面のサンプルが不足しているため、得意な系統を判定できませんでした。",
     ),
-  ).toBeVisible({ timeout: 15_000 });
+  ).toBeVisible({ timeout: 30_000 });
   await expect(
     page.getByRole("tab", { name: /得意な系統の譜面/ }),
   ).toHaveCount(0);

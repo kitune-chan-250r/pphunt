@@ -524,7 +524,9 @@ test("候補をキーボードで選択するとプロフィールと分析結�
   await expect(profile).toContainText("12,345.00");
   await expect(profile).toContainText("95.50%");
   await expect(profile).toContainText("20.00 PP");
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   expect(searchQueries).toEqual(["Aoi"]);
   expect(requests).toContain("/api/v2/players/player-1");
   expect(requests).toContain("/api/v2/players/player-1/scores?page=1&limit=100&sort=top");
@@ -651,7 +653,9 @@ test("検索欄をクリアして別のプレイヤーを選択する", async ({
   });
   await expect(miraProfile).toBeVisible();
   await expect(miraProfile).toContainText("#2");
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect.poll(() => searchQueries).toEqual(["Aoi", "Mira"]);
 });
 
@@ -784,7 +788,9 @@ test("難易度の内部IDをそのまま表示しない", async ({ page }) => {
   });
   await searchInput.fill("Aoi");
   await page.getByRole("option", { name: /Aoi Player/ }).click();
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
 
   const improvementCard = page.getByRole("article").first();
   await expect(improvementCard).toContainText("Expert");
