@@ -16,6 +16,7 @@ import {
 import {
   CATEGORY_GLYPHS,
   categoryLabel,
+  UNIFORM_CATEGORY_MIX,
   type CategoryAxis,
   type CategoryMix,
   type MapCategoryFeature,
@@ -60,13 +61,6 @@ const CATEGORY_STRONG_LABEL_KEYS = {
   tech: "map.badgeStrongTech",
   accuracy: "map.badgeStrongAccuracy",
 } as const;
-
-/** 参照平均が無い場合のフォールバック（3軸均等）。 */
-const UNIFORM_MIX: CategoryMix = {
-  speed: 1 / 3,
-  tech: 1 / 3,
-  accuracy: 1 / 3,
-};
 
 const numberFormat = new Intl.NumberFormat("en-US");
 
@@ -125,7 +119,7 @@ export const MapRecommendationCard = ({
   // して強調し、なぜ得意な系統の譜面なのかを一目で伝える。
   // 参照平均が渡されない単体利用では均等な構成比を参照にする。
   const category = categoryFeature
-    ? categoryLabel(categoryFeature.mix, categoryReference ?? UNIFORM_MIX)
+    ? categoryLabel(categoryFeature.mix, categoryReference ?? UNIFORM_CATEGORY_MIX)
     : null;
   const categoryAxis: CategoryAxis | null =
     category !== null && category !== "balanced" ? category : null;

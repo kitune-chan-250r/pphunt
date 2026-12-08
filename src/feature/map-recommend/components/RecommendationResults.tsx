@@ -208,6 +208,7 @@ export const RecommendationResults = ({
         groupBySong,
         category: categoryFilter,
         categoryFeatures: categoryFeatures ?? undefined,
+        categoryReference,
       }),
     [
       recommendations,
@@ -216,6 +217,7 @@ export const RecommendationResults = ({
       groupBySong,
       categoryFilter,
       categoryFeatures,
+      categoryReference,
     ],
   );
 
