@@ -208,7 +208,7 @@ describe("buildRecommendationView の系統フィルタ", () => {
     makeRecommendation({ id: 4, mapId: 13 }),
   ];
 
-  it("主軸が一致する譜面だけに絞り込み、並び順は保つ", () => {
+  it("カテゴリラベルが一致する譜面だけに絞り込み、並び順は保つ", () => {
     expect(
       ids(view(input, { category: "speed", categoryFeatures: features }).items),
     ).toEqual([1]);
@@ -221,6 +221,42 @@ describe("buildRecommendationView の系統フィルタ", () => {
           .items,
       ),
     ).toEqual([3]);
+  });
+
+  it("参照平均を渡すとカードのチップと同じラベル判定で絞り込む", () => {
+    // accuracy 寄りの参照平均では speed 0.40 の譜面が speed ラベルに
+    // なるが、均等参照では accuracy ラベルになる。フィルタはチップと
+    // 同じ categoryLabel＋同じ参照で判定しなければならない。
+    const reference = { speed: 0.3, tech: 0.24, accuracy: 0.46 };
+    const feats = new Map<number, MapCategoryFeature>([
+      [
+        5,
+        {
+          mix: { speed: 0.4, tech: 0.18, accuracy: 0.42 },
+          source: "beatleader",
+        },
+      ],
+    ]);
+    const input5 = [makeRecommendation({ id: 5, mapId: 15 })];
+    expect(
+      ids(
+        view(input5, {
+          category: "speed",
+          categoryFeatures: feats,
+          categoryReference: reference,
+        }).items,
+      ),
+    ).toEqual([5]);
+    expect(
+      ids(
+        view(input5, { category: "speed", categoryFeatures: feats }).items,
+      ),
+    ).toEqual([]);
+    expect(
+      ids(
+        view(input5, { category: "accuracy", categoryFeatures: feats }).items,
+      ),
+    ).toEqual([5]);
   });
 
   it("特徴量が無い譜面は系統フィルタでは除外される", () => {
