@@ -329,7 +329,9 @@ test("未プレイ候補で同一曲まとめ・stars順ソートが働き、難
   await expect(playerOption).toBeVisible();
   await playerOption.click();
 
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
 
   const unplayedTab = page.getByRole("tab", {
     name: "未プレイ・PP候補 (4)",
@@ -395,7 +397,9 @@ test("1280x800では最初のおすすめカードがスクロールなしに表
   await expect(playerOption).toBeVisible();
   await playerOption.click();
 
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.getByRole("tab", { name: "未プレイ・PP候補 (4)" }).click();
 
   const cards = page.getByRole("article");

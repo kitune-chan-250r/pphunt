@@ -279,7 +279,9 @@ test("プレイヤー検索後はビルドバージョンがおすすめ譜面�
   await expect(playerOption).toBeVisible();
   await playerOption.click();
 
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   const recommendationCards = page.getByRole("article");
   await expect(recommendationCards).toHaveCount(1);
 

@@ -274,7 +274,9 @@ test("鮮度＋ΔPPブレンドで並び、予測情報と格上タグを表示�
   await expect(playerOption).toBeVisible();
   await playerOption.click();
 
-  await expect(page.getByText("分析完了", { exact: true })).toBeVisible();
+  await expect(page.getByText("分析完了", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(
     page.getByText(/分析に使用したAPI呼び出し: 約\d+回/),
   ).toBeVisible();

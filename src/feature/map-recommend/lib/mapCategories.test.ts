@@ -6,7 +6,6 @@ import {
   categoryLabel,
   categoryMixFromRatings,
   categoryReferenceMix,
-  dominantAxis,
   type CategoryMix,
   type MapCategoryFeature,
 } from "./mapCategories";
@@ -54,29 +53,6 @@ describe("categoryMixFromRatings", () => {
     expect(
       categoryMixFromRatings({ tech: Number.NaN, acc: 1, pass: 1 }),
     ).toBeNull();
-  });
-});
-
-describe("dominantAxis", () => {
-  it("構成比が 0.45 以上の軸を主軸とする", () => {
-    expect(dominantAxis({ speed: 0.45, tech: 0.3, accuracy: 0.25 })).toBe(
-      "speed",
-    );
-    expect(dominantAxis({ speed: 0.2, tech: 0.6, accuracy: 0.2 })).toBe(
-      "tech",
-    );
-    expect(dominantAxis({ speed: 0.2, tech: 0.2, accuracy: 0.6 })).toBe(
-      "accuracy",
-    );
-  });
-
-  it("どの軸も突出していない譜面は balanced とする", () => {
-    expect(dominantAxis({ speed: 1 / 3, tech: 1 / 3, accuracy: 1 / 3 })).toBe(
-      "balanced",
-    );
-    expect(dominantAxis({ speed: 0.44, tech: 0.44, accuracy: 0.12 })).toBe(
-      "balanced",
-    );
   });
 });
 
@@ -147,10 +123,9 @@ describe("categoryLabel", () => {
     ).toBe("speed");
   });
 
-  it("絶対閾値（0.45）では付かない speed / tech にもラベルが付く（実プールの再現）", () => {
+  it("絶対閾値（旧・支配軸 0.45）では付かない speed / tech にもラベルが付く（実プールの再現）", () => {
     // fox100 の実プールでは支配軸 ≥0.45 の speed / tech は 0 件だった。
     const mix: CategoryMix = { speed: 0.38, tech: 0.3, accuracy: 0.32 };
-    expect(dominantAxis(mix)).toBe("balanced");
     expect(categoryLabel(mix, reference)).toBe("speed");
   });
 

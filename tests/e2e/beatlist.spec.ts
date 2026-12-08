@@ -198,6 +198,14 @@ interface InstallMocksOptions {
 interface MockHandles {
   /** BeatSaver プロキシへ飛んだリクエストのパス一覧 */
   beatsaverRequests: string[];
+  /**
+   * アプリが `<a download>` に設定してクリックしたファイル名の一覧。
+   * ブラウザのダウンロード報告名（suggestedFilename）は、この実行環境の
+   * Chromium では日本語ファイル名が文字化け／欠落するため、アプリが
+   * 要求したファイル名はこちらで検証する（ダウンロード自体の成否と
+   * 中身は従来どおり実ダウンロードで検証する）。
+   */
+  requestedDownloadNames: () => Promise<string[]>;
 }
 
 /**
@@ -303,7 +311,49 @@ async function installApiMocks(
     return fulfillJson(route, response.body, response.status);
   });
 
-  return { beatsaverRequests };
+  // カテゴリマッチの遅延フェーズ（分析完了後に系統特徴量を取りに行く処理）
+  // が BeatSaver へフォールバックすると、書き出しと無関係な照会が
+  // beatsaverRequests に混ざり回数検証が壊れる。そのため BeatLeader 側は
+  // 全譜面にレーティングを返して遅延フェーズを BeatLeader で完結させる。
+  await page.route("**/api/beatleader/map/hash/**", async (route) => {
+    return fulfillJson(route, {
+      difficulties: [1, 3, 4, 5, 7, 9].map((value) => ({
+        value,
+        modeName: "Standard",
+        techRating: 5,
+        accRating: 6,
+        passRating: 4,
+      })),
+    });
+  });
+
+  // アプリが要求したダウンロードファイル名を、アンカーの download 属性
+  // から記録する（理由は MockHandles のコメント参照）。
+  await page.addInitScript(() => {
+    const names: string[] = [];
+    (
+      window as unknown as { __pphuntDownloadNames: string[] }
+    ).__pphuntDownloadNames = names;
+    const originalClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (
+      this: HTMLAnchorElement,
+    ) {
+      if (this.download) {
+        names.push(this.download);
+      }
+      return originalClick.call(this);
+    };
+  });
+
+  const requestedDownloadNames = async (): Promise<string[]> =>
+    page.evaluate(
+      () =>
+        (
+          window as unknown as { __pphuntDownloadNames?: string[] }
+        ).__pphuntDownloadNames ?? [],
+    );
+
+  return { beatsaverRequests, requestedDownloadNames };
 }
 
 /** 既定の候補構成: 更新候補 1 譜面 / 未プレイ候補 2 譜面 */
@@ -392,12 +442,23 @@ async function selectPlayerAndAwaitAnalysis(
   await playerOption.click();
   await expect(
     page.getByText(/分析完了|Analysis complete/, { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 20_000 });
 }
 
 const exportButton = (page: Page) =>
   page.getByRole("button", {
     name: /表示中の候補をBeat Saberプレイリストとしてダウンロード|Download visible maps as a Beat Saber playlist/,
+  });
+
+/**
+ * 書き出し結果のアラート（PlaylistExportAlert）。閉じるボタンを持つのが
+ * 書き出しアラートだけなので、それで特定する。カテゴリマッチの遅延
+ * フェーズが完了すると系統の情報アラート（閉じるボタンなし）も出うる
+ * ため、role だけでは書き出しアラートを一意に指せない。
+ */
+const exportAlert = (page: Page) =>
+  page.getByRole("alert").filter({
+    has: page.getByRole("button", { name: "Close" }),
   });
 
 /** 書き出しボタンを押してダウンロードイベントを取得する */
@@ -422,10 +483,11 @@ async function readPlaylist(download: Download): Promise<PlaylistFile> {
 }
 
 test("スコア更新候補を .bplist としてダウンロードできる", async ({ page }) => {
-  const { beatsaverRequests } = await installApiMocks(page, {
-    targetScores: defaultTargetScores,
-    competitorScores: defaultCompetitorScores,
-  });
+  const { beatsaverRequests, requestedDownloadNames } =
+    await installApiMocks(page, {
+      targetScores: defaultTargetScores,
+      competitorScores: defaultCompetitorScores,
+    });
 
   await selectPlayerAndAwaitAnalysis(page);
 
@@ -437,8 +499,10 @@ test("スコア更新候補を .bplist としてダウンロードできる", as
   const download = await clickExport(page);
 
   // プレイヤー名とタブ名を含むファイル名で保存される
-  expect(download.suggestedFilename()).toContain("スコア更新候補");
-  expect(download.suggestedFilename()).toMatch(/\.bplist$/);
+  // （ファイル名の検証方法は MockHandles のコメント参照）
+  const [requestedName] = await requestedDownloadNames();
+  expect(requestedName).toContain("スコア更新候補");
+  expect(requestedName).toMatch(/\.bplist$/);
 
   const playlist = await readPlaylist(download);
   expect(playlist.playlistTitle).toBe("PPHunt Aoi Player スコア更新候補");
@@ -459,16 +523,17 @@ test("スコア更新候補を .bplist としてダウンロードできる", as
   ]);
 
   // 正常に書き出せた場合は警告を出さない
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(exportAlert(page)).toHaveCount(0);
   await expect(exportButton(page)).toContainText("書き出す");
 });
 
 test("未プレイ・PP候補タブの候補を書き出す", async ({ page }) => {
-  const { beatsaverRequests } = await installApiMocks(page, {
-    targetScores: defaultTargetScores,
-    competitorScores: defaultCompetitorScores,
-    beatsaverResponses: allBeatSaverResponses,
-  });
+  const { beatsaverRequests, requestedDownloadNames } =
+    await installApiMocks(page, {
+      targetScores: defaultTargetScores,
+      competitorScores: defaultCompetitorScores,
+      beatsaverResponses: allBeatSaverResponses,
+    });
 
   await selectPlayerAndAwaitAnalysis(page);
 
@@ -480,7 +545,8 @@ test("未プレイ・PP候補タブの候補を書き出す", async ({ page }) =
   await expect(unplayedTab).toHaveAttribute("aria-selected", "true");
 
   const download = await clickExport(page);
-  expect(download.suggestedFilename()).toContain("未プレイ・PP候補");
+  const [requestedName] = await requestedDownloadNames();
+  expect(requestedName).toContain("未プレイ・PP候補");
 
   const playlist = await readPlaylist(download);
   expect(playlist.playlistTitle).toBe("PPHunt Aoi Player 未プレイ・PP候補");
@@ -508,7 +574,7 @@ test("未プレイ・PP候補タブの候補を書き出す", async ({ page }) =
   expect(playlist.songs.find((song) => song.hash === UNPLAYED_HASH)?.key).toBe(
     "4321",
   );
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(exportAlert(page)).toHaveCount(0);
 });
 
 test("bsid が無い譜面は BeatSaver でキーを解決して書き出す", async ({
@@ -537,7 +603,7 @@ test("bsid が無い譜面は BeatSaver でキーを解決して書き出す", a
     "4321",
     RESOLVED_BEATSAVER_KEY,
   ]);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(exportAlert(page)).toHaveCount(0);
 });
 
 test("BeatSaver で解決できない譜面があっても警告付きで書き出す", async ({
@@ -570,7 +636,7 @@ test("BeatSaver で解決できない譜面があっても警告付きで書き�
     ]),
   );
 
-  const alert = page.getByRole("alert");
+  const alert = exportAlert(page);
   await expect(alert).toContainText("2曲を出力しました。");
   await expect(alert).toContainText(
     "BeatSaver Keyを解決できなかったため、所持している譜面のみ再生できます。",
@@ -769,7 +835,7 @@ test("同じ候補を2回以上書き出すとき、BeatSaver を再照会せず
   const thirdPlaylist = await readPlaylist(third);
   expect(thirdPlaylist.songs).toEqual(firstPlaylist.songs);
 
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(exportAlert(page)).toHaveCount(0);
 });
 
 /**
@@ -862,15 +928,15 @@ test("プレイリストのオブジェクトURLはクリック後、遅延し�
 test("ダウンロードの受け渡し中は書き出しボタンが無効になり、連打しても重複ダウンロードしない", async ({
   page,
 }) => {
-  await installApiMocks(page, {
+  const { requestedDownloadNames } = await installApiMocks(page, {
     targetScores: defaultTargetScores,
     competitorScores: defaultCompetitorScores,
   });
 
   await selectPlayerAndAwaitAnalysis(page);
 
-  const first = await clickExport(page);
-  expect(first.suggestedFilename()).toMatch(/\.bplist$/);
+  await clickExport(page);
+  expect((await requestedDownloadNames()).at(-1)).toMatch(/\.bplist$/);
 
   // ダウンロード発火直後は「保存中」表示に切り替わり、ボタンは無効になる
   const savingButton = page.getByRole("button", {
@@ -891,8 +957,8 @@ test("ダウンロードの受け渡し中は書き出しボタンが無効に�
 
   // 受け渡しとフィードバックが終わると再度書き出せる
   await expect(exportButton(page)).toBeEnabled();
-  const second = await clickExport(page);
-  expect(second.suggestedFilename()).toMatch(/\.bplist$/);
+  await clickExport(page);
+  expect((await requestedDownloadNames()).at(-1)).toMatch(/\.bplist$/);
 });
 
 /**

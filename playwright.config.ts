@@ -9,6 +9,10 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // 分析フロー（多数のモックAPI呼び出し＋描画）を最後まで通すテストが
+  // 中心で、既定の30秒では低速な実行環境で並列実行時に不足する。
+  // 検証内容は変えず、テスト全体の制限時間だけを60秒に置く。
+  timeout: 60_000,
   fullyParallel: true,
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
