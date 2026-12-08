@@ -1,10 +1,5 @@
 import type { MapRecommendation } from "../hooks/useMapRecommendations";
 import { normaliseAccuracy } from "./accuracyCurve";
-import {
-  dominantAxis,
-  type MapCategoryFeature,
-} from "./mapCategories";
-import type { StrengthProfile } from "./strengthProfile";
 
 /**
  * 推薦カードに付ける「根拠バッヂ」の判定（表示専用）。
@@ -14,6 +9,12 @@ import type { StrengthProfile } from "./strengthProfile";
  * カテゴリは固定の小さな語彙に閉じる。しきい値はランク帯で人数規模が
  * 変わるため絶対値ではなく、表示対象リスト内の相対位置（上位 1/4）で
  * 決める。1 カードに付けるのは優先順位の高いものから最大 2 つまで。
+ *
+ * 譜面の系統（カテゴリ）と得意軸との一致は、ここではなくカード側の
+ * カテゴリチップが常時表示で担う（mapCategories の categoryLabel）。
+ * かつて系統バッヂ（得意な◯◯譜面）をここで付けていたが、最大 2 つの
+ * 枠と最下位の優先度のために実質表示されず、「何の譜面か」が
+ * 伝わらなかったため、チップ側に移した。
  */
 export type RecommendationBadgeKey =
   | "aboveCurve"
@@ -21,16 +22,9 @@ export type RecommendationBadgeKey =
   | "inReach"
   | "bigGain"
   | "almostThere"
-  | "staple"
-  | "strongSpeed"
-  | "strongTech"
-  | "strongAccuracy";
+  | "staple";
 
-/**
- * 優先順位（先にあるものから最大 MAX_BADGES 個まで付ける）。
- * 系統バッヂ（得意な◯◯譜面）はカテゴリマッチ機能の表示専用シグナルで、
- * 既存カテゴリより優先度を下に置く（TECH_CATEGORY_MATCH §5.2）。
- */
+/** 優先順位（先にあるものから最大 MAX_BADGES 個まで付ける）。 */
 export const BADGE_PRIORITY: readonly RecommendationBadgeKey[] = [
   "aboveCurve",
   "trending",
@@ -38,9 +32,6 @@ export const BADGE_PRIORITY: readonly RecommendationBadgeKey[] = [
   "bigGain",
   "almostThere",
   "staple",
-  "strongSpeed",
-  "strongTech",
-  "strongAccuracy",
 ];
 
 /**
@@ -55,9 +46,6 @@ export const BADGE_GLYPHS: Record<RecommendationBadgeKey, string> = {
   bigGain: "◆",
   almostThere: "▸",
   staple: "●",
-  strongSpeed: "▶",
-  strongTech: "▩",
-  strongAccuracy: "◉",
 };
 
 /** 1 カードに付けるバッヂの上限。付けすぎると誰も見なくなる。 */
@@ -89,28 +77,13 @@ const topQuantileThreshold = (values: readonly number[]): number => {
   return sorted[index];
 };
 
-/** カテゴリマッチ用の追加材料（特徴量と得意プロファイル）。 */
-export interface RecommendationBadgeCategoryContext {
-  features: ReadonlyMap<number, MapCategoryFeature>;
-  profile: StrengthProfile | null;
-}
-
 /**
  * タブの全推薦（表示前の全件）から、譜面ごとのバッヂを組み立てる。
  * キーは leaderboard.id。バッヂが付かない譜面は含まない。
- *
- * カテゴリ材料が渡された場合、系統バッヂ（得意な◯◯譜面）も判定する:
- * 譜面の主軸がプレイヤーの得意な軸と一致したときだけ付ける絶対条件で、
- * 相対バッヂの最小件数には縛られない。得意プロファイルが無い
- * （サンプル不足で無効化されている）場合は付けない。
  */
 export const buildRecommendationBadges = (
   recommendations: readonly MapRecommendation[],
-  category?: RecommendationBadgeCategoryContext,
 ): Map<number, RecommendationBadgeKey[]> => {
-  const strongAxes = new Set(
-    category?.profile?.strongAxes.map((strength) => strength.axis) ?? [],
-  );
   const displays = recommendations.flatMap((recommendation) =>
     recommendation.display ? [recommendation.display] : [],
   );
@@ -144,12 +117,6 @@ export const buildRecommendationBadges = (
       display !== undefined && myAccuracy !== null
         ? display.predictedAccuracy - myAccuracy
         : null;
-    const categoryFeature = category?.features.get(
-      recommendation.leaderboard.id,
-    );
-    const categoryDominant = categoryFeature
-      ? dominantAxis(categoryFeature.mix)
-      : null;
     const matched: Record<RecommendationBadgeKey, boolean> = {
       aboveCurve: display?.isAboveCurve ?? false,
       trending: isTrending,
@@ -172,11 +139,6 @@ export const buildRecommendationBadges = (
         useRelativeBadges &&
         recommendation.appearanceCount >= appearanceThreshold &&
         !isTrending,
-      strongSpeed:
-        categoryDominant === "speed" && strongAxes.has("speed"),
-      strongTech: categoryDominant === "tech" && strongAxes.has("tech"),
-      strongAccuracy:
-        categoryDominant === "accuracy" && strongAxes.has("accuracy"),
     };
     const badges = BADGE_PRIORITY.filter((key) => matched[key]).slice(
       0,

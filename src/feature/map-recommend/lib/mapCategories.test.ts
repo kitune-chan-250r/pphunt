@@ -3,7 +3,9 @@ import type { MapRecommendation } from "../hooks/useMapRecommendations";
 import {
   buildStrongSuitList,
   categoryFit,
+  categoryLabel,
   categoryMixFromRatings,
+  categoryReferenceMix,
   dominantAxis,
   type CategoryMix,
   type MapCategoryFeature,
@@ -75,6 +77,91 @@ describe("dominantAxis", () => {
     expect(dominantAxis({ speed: 0.44, tech: 0.44, accuracy: 0.12 })).toBe(
       "balanced",
     );
+  });
+});
+
+describe("categoryReferenceMix", () => {
+  it("BeatLeader 由来の構成比だけを平均する", () => {
+    const reference = categoryReferenceMix([
+      feature({ speed: 0.3, tech: 0.2, accuracy: 0.5 }),
+      feature({ speed: 0.5, tech: 0.3, accuracy: 0.2 }),
+      // NPS フォールバック（speed のみ）は参照に混ぜない。
+      { mix: { speed: 1, tech: 0, accuracy: 0 }, source: "beatsaver-nps" },
+    ]);
+    expect(reference).not.toBeNull();
+    expect(reference!.speed).toBeCloseTo(0.4);
+    expect(reference!.tech).toBeCloseTo(0.25);
+    expect(reference!.accuracy).toBeCloseTo(0.35);
+  });
+
+  it("BeatLeader 由来が無ければ全件の平均を使う", () => {
+    const reference = categoryReferenceMix([
+      { mix: { speed: 0.8, tech: 0, accuracy: 0 }, source: "beatsaver-nps" },
+      { mix: { speed: 0.4, tech: 0, accuracy: 0 }, source: "beatsaver-nps" },
+    ]);
+    expect(reference!.speed).toBeCloseTo(0.6);
+  });
+
+  it("対象が無ければ null を返す", () => {
+    expect(categoryReferenceMix([])).toBeNull();
+  });
+});
+
+describe("categoryLabel", () => {
+  // 実プールの平均に近い参照（accuracy 寄り）。
+  const reference: CategoryMix = { speed: 0.3, tech: 0.24, accuracy: 0.46 };
+
+  it("参照平均から最も際立つ軸をラベルとする", () => {
+    // 構成比の最大軸は accuracy だが、際立ちは speed が上。
+    expect(
+      categoryLabel({ speed: 0.4, tech: 0.18, accuracy: 0.42 }, reference),
+    ).toBe("speed");
+    expect(
+      categoryLabel({ speed: 0.25, tech: 0.35, accuracy: 0.4 }, reference),
+    ).toBe("tech");
+    expect(
+      categoryLabel({ speed: 0.25, tech: 0.22, accuracy: 0.53 }, reference),
+    ).toBe("accuracy");
+  });
+
+  it("どの軸も際立たなければ balanced とする", () => {
+    expect(categoryLabel({ ...reference }, reference)).toBe("balanced");
+    expect(
+      categoryLabel({ speed: 0.32, tech: 0.25, accuracy: 0.43 }, reference),
+    ).toBe("balanced");
+  });
+
+  it("超過分がちょうど下限（0.03）に届けばラベルが付く", () => {
+    expect(
+      categoryLabel({ speed: 0.33, tech: 0.24, accuracy: 0.43 }, reference),
+    ).toBe("speed");
+  });
+
+  it("同点の場合は speed → tech → accuracy の順で先の軸を採る", () => {
+    const evenReference: CategoryMix = { speed: 0.25, tech: 0.25, accuracy: 0.5 };
+    expect(
+      categoryLabel(
+        { speed: 0.375, tech: 0.375, accuracy: 0.25 },
+        evenReference,
+      ),
+    ).toBe("speed");
+  });
+
+  it("絶対閾値（0.45）では付かない speed / tech にもラベルが付く（実プールの再現）", () => {
+    // fox100 の実プールでは支配軸 ≥0.45 の speed / tech は 0 件だった。
+    const mix: CategoryMix = { speed: 0.38, tech: 0.3, accuracy: 0.32 };
+    expect(dominantAxis(mix)).toBe("balanced");
+    expect(categoryLabel(mix, reference)).toBe("speed");
+  });
+
+  it("NPS フォールバックの構成比（speed のみ）でも判定できる", () => {
+    expect(
+      categoryLabel({ speed: 0.6, tech: 0, accuracy: 0 }, reference),
+    ).toBe("speed");
+    // 帯内で遅い譜面は speed とも言えないため balanced。
+    expect(
+      categoryLabel({ speed: 0.1, tech: 0, accuracy: 0 }, reference),
+    ).toBe("balanced");
   });
 });
 

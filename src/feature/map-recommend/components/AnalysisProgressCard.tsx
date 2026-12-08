@@ -55,7 +55,10 @@ export const AnalysisProgressCard = ({
 
   return (
     <Stack spacing={0.5}>
-      <PlayerProfileCard player={analysis.player} />
+      <PlayerProfileCard
+        player={analysis.player}
+        strengthProfile={analysis.strengthProfile}
+      />
       {analysis.phase === "done" ? (
         <Typography
           variant="caption"

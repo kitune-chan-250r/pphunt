@@ -11,13 +11,17 @@ import type {
 /**
  * カテゴリマッチ（TECH_CATEGORY_MATCH_2026-12-03）の E2E:
  * - BeatLeader のモック特徴量から得意プロファイル（スピード）が算出され、
- *   スピード候補のカードに「得意なスピード譜面」バッヂが付くこと。
+ *   プロフィールカードに得意傾向バッヂ（スピード 100%）が出ること。
+ * - 特徴量のある全カードにカテゴリチップが出て、得意な軸と一致する
+ *   候補は「得意なスピード譜面」、それ以外は「テック譜面」などの
+ *   カテゴリ名で表示されること。
  * - 系統フィルタ（スピード／テック／精度／バランス）で絞り込めること。
  * - 「得意な系統の譜面」タブが表示され、適合する候補だけが並ぶこと。
  * - プレイ済み譜面が少ない（サンプル不足）場合は、得意プロファイルが
- *   無効化され、タブもバッヂも出ず、無効化理由が表示されること。
+ *   無効化され、タブも得意バッヂも出ず、無効化理由が表示されること
+ *   （カテゴリチップ自体は特徴量があれば出る）。
  * - 遅延フェーズの途中（候補分の取得が保留されている間）は進捗表示が
- *   出て、得意タブもバッヂも先行表示されないこと（最終結果のみ公開）。
+ *   出て、得意タブもチップも先行表示されないこと（最終結果のみ公開）。
  * - NPS フォールバックの正規化母集団が候補追加で変わり、最終結果で
  *   得意プロファイルが立たないケースでは、タブが出現せず理由が表示
  *   され、選択中タブが宙に浮かないこと。
@@ -392,7 +396,7 @@ test("得意バッヂ・系統フィルタ・得意な系統タブが働く", as
   const cards = page.getByRole("article");
   await expect(cards).toHaveCount(4);
 
-  // 遅延フェーズで特徴量が届くと、スピード候補に得意バッヂが付く。
+  // 遅延フェーズで特徴量が届くと、スピード候補に得意チップが付く。
   const speedCard = cards.filter({ hasText: "Speed Candidate" });
   await expect(speedCard.getByText("得意なスピード譜面")).toBeVisible({
     timeout: 15_000,
@@ -400,7 +404,26 @@ test("得意バッヂ・系統フィルタ・得意な系統タブが働く", as
   const techCard = cards.filter({ hasText: "Tech Candidate" });
   await expect(techCard.getByText("得意なテック譜面")).toHaveCount(0);
 
-  // バッヂをタップすると内訳に系統の構成比が出る。
+  // プロフィールカードに得意傾向バッヂが出る（スピードのみ・重み100%）。
+  await expect(page.getByText("得意傾向")).toBeVisible();
+  await expect(page.getByText(/スピード 100%/)).toBeVisible();
+
+  // 特徴量のある全カードにカテゴリチップが出る。得意な軸と一致しない
+  // 候補はカテゴリ名のみのチップになる（チップのテキストはグリフ＋
+  // ラベルで構成されるため、ボタン名で照合する）。
+  await expect(
+    techCard.getByRole("button", { name: "▩テック譜面" }),
+  ).toBeVisible();
+  const accCard = cards.filter({ hasText: "Accuracy Candidate" });
+  await expect(
+    accCard.getByRole("button", { name: "◉精度譜面" }),
+  ).toBeVisible();
+  const balancedCard = cards.filter({ hasText: "Balanced Candidate" });
+  await expect(
+    balancedCard.getByRole("button", { name: "◇バランス譜面" }),
+  ).toBeVisible();
+
+  // チップをタップすると内訳に系統の構成比が出る。
   await speedCard.getByText("得意なスピード譜面").click();
   await expect(speedCard.getByText(/系統の内訳/)).toBeVisible();
 
@@ -457,6 +480,14 @@ test("サンプル不足では得意タブもバッヂも出ない", async ({ pa
   ).toHaveCount(0);
   await expect(page.getByText("得意なスピード譜面")).toHaveCount(0);
   await expect(page.getByText("得意なテック譜面")).toHaveCount(0);
+  await expect(page.getByText("得意傾向")).toHaveCount(0);
+
+  // カテゴリチップ自体は特徴量があれば出る（得意な軸が無いので
+  // 「得意な」ではない素のカテゴリ名になる）。
+  const speedCard = cards.filter({ hasText: "Speed Candidate" });
+  await expect(
+    speedCard.getByRole("button", { name: "▶スピード譜面" }),
+  ).toBeVisible();
 
   // 無言で無効化されず、判定できなかった理由が表示される。
   await expect(
@@ -485,6 +516,8 @@ test("遅延フェーズの途中は進捗が出て、得意タブとバッヂ�
     page.getByRole("tab", { name: /得意な系統の譜面/ }),
   ).toHaveCount(0);
   await expect(page.getByText("得意なスピード譜面")).toHaveCount(0);
+  await expect(page.getByText("テック譜面")).toHaveCount(0);
+  await expect(page.getByText("得意傾向")).toHaveCount(0);
 
   // ゲートを解放すると最終結果が公開され、進捗表示は消える。
   releaseGate();

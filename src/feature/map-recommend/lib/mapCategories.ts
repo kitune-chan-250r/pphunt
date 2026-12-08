@@ -54,8 +54,37 @@ export interface CategoryRatings {
 /**
  * 主軸とみなす構成比の下限。3軸均等なら各 1/3 なので、それを明確に
  * 上回る 0.45 以上を「突出している」とする。下回る譜面はバランス。
+ * 現在は系統フィルタの判定（recommendationView）だけが使う。
+ * カードに出すカテゴリラベルは分布の偏りに弱いこの絶対判定ではなく
+ * {@link categoryLabel} の相対判定を使う（理由はそちらのコメント参照）。
  */
 export const DOMINANT_AXIS_MIN_SHARE = 0.45;
+
+/**
+ * カテゴリラベル（{@link categoryLabel}）で「偏りがある」とみなす、
+ * 参照平均からの構成比の超過分の下限（3ポイント）。
+ *
+ * 実データの構成比は accuracy 寄りに偏って分布し（候補プールの平均で
+ * accuracy 0.42〜0.46）、軸ごとのばらつき幅も小さいため、構成比そのもの
+ * への絶対閾値（0.45）や最大軸の単純採用では、ラベルが accuracy か
+ * バランスに潰れて speed / tech がほぼ出ない（2026-12-07 実測:
+ * fox100 のプール96件で絶対閾値だと accuracy 70% / バランス 30% /
+ * speed・tech 0%、最大軸採用でも accuracy 98%）。そこで「プールの平均
+ * 的な譜面と比べてどの軸が際立っているか」でラベルを決める。
+ * 下限 0.03 は実プール2件（fox100 96件 / Taichidesu 91件）で測った
+ * 分布から、どの軸も 0% にならずバランスが過半を占めない値として選んだ
+ * （両プールとも speed 26〜35% / tech 26% / accuracy 13% /
+ * バランス 25〜35%）。0.05 ではバランスが 49〜64% に膨らむ。
+ */
+export const CATEGORY_LABEL_MIN_EXCESS = 0.03;
+
+/** カテゴリラベルの先行グリフ（バッヂと同じ収録範囲から選ぶ）。 */
+export const CATEGORY_GLYPHS: Record<CategoryAxis | "balanced", string> = {
+  speed: "▶",
+  tech: "▩",
+  accuracy: "◉",
+  balanced: "◇",
+};
 
 /**
  * 「得意な系統の譜面」タブの選出に必要な、特徴量あり候補の最小件数。
@@ -97,6 +126,8 @@ export const categoryMixFromRatings = (
  * 最も寄っている軸。構成比が DOMINANT_AXIS_MIN_SHARE 未満しかない譜面は
  * どの軸も突出していないため "balanced" とする。同点の場合は
  * CATEGORY_AXES の順（speed → tech → accuracy）で先の軸を採る。
+ * 現在は系統フィルタの判定専用。カードのカテゴリラベルには
+ * {@link categoryLabel} を使う。
  */
 export const dominantAxis = (
   mix: CategoryMix,
@@ -106,6 +137,64 @@ export const dominantAxis = (
     if (mix[axis] > mix[best]) best = axis;
   }
   return mix[best] >= DOMINANT_AXIS_MIN_SHARE ? best : "balanced";
+};
+
+/**
+ * カテゴリラベルの参照平均（候補プールの平均構成比）。
+ *
+ * 3軸そろった BeatLeader 由来の構成比だけを平均する。NPS
+ * フォールバックの構成比は speed 軸しか持たず（他軸 0）、混ぜると
+ * 参照が歪むため、BeatLeader 由来が1件も無い場合に限って全件を使う。
+ * 対象が無ければ null。
+ */
+export const categoryReferenceMix = (
+  features: Iterable<MapCategoryFeature>,
+): CategoryMix | null => {
+  const beatLeaderMixes: CategoryMix[] = [];
+  const allMixes: CategoryMix[] = [];
+  for (const feature of features) {
+    allMixes.push(feature.mix);
+    if (feature.source === "beatleader") beatLeaderMixes.push(feature.mix);
+  }
+  const mixes = beatLeaderMixes.length > 0 ? beatLeaderMixes : allMixes;
+  if (mixes.length === 0) return null;
+  const mean: CategoryMix = { speed: 0, tech: 0, accuracy: 0 };
+  for (const mix of mixes) {
+    mean.speed += mix.speed / mixes.length;
+    mean.tech += mix.tech / mixes.length;
+    mean.accuracy += mix.accuracy / mixes.length;
+  }
+  return mean;
+};
+
+/**
+ * 譜面のカテゴリラベル（カード表示用）。参照平均（プールの平均構成比）
+ * と比べて最も際立っている軸をラベルとし、際立ちが
+ * CATEGORY_LABEL_MIN_EXCESS 未満なら "balanced" とする。
+ * 同点の場合は CATEGORY_AXES の順で先の軸を採る。
+ *
+ * 構成比の絶対値ではなくプール平均からの超過分で比べるのは、実データ
+ * の構成比が accuracy 寄りに偏り、絶対判定では speed / tech のラベルが
+ * ほぼ出ないため（{@link CATEGORY_LABEL_MIN_EXCESS} のコメント参照）。
+ * ラベルは「このプールの平均的な譜面と比べた偏り」を表す相対的な
+ * 性格付けであり、同じ譜面でもプールが変われば変わりうる。
+ * NPS フォールバックの構成比（speed のみ）に対しても、speed の
+ * 超過分が下限以上なら speed、下限未満なら balanced として扱う。
+ */
+export const categoryLabel = (
+  mix: CategoryMix,
+  reference: CategoryMix,
+): CategoryAxis | "balanced" => {
+  let best: CategoryAxis = "speed";
+  let bestExcess = Number.NEGATIVE_INFINITY;
+  for (const axis of CATEGORY_AXES) {
+    const excess = mix[axis] - reference[axis];
+    if (excess > bestExcess) {
+      bestExcess = excess;
+      best = axis;
+    }
+  }
+  return bestExcess >= CATEGORY_LABEL_MIN_EXCESS ? best : "balanced";
 };
 
 /**

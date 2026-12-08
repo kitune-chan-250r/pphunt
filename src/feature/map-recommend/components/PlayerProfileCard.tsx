@@ -1,14 +1,29 @@
-import { Avatar, Box, Divider, Stack, Typography } from "@mui/material";
+import { Avatar, Box, Chip, Divider, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { CountryFlagV2 } from "../../player-search/components/CountryFlagV2";
 import { ExternalLinkIconV2 } from "../../player-search/components/PPHuntIconsV2";
 import { AsciiPanel } from "../../../common/ascii/AsciiPanel";
 import type { PlayerProfile } from "../../scoresaber/types/ScoreSaber";
+import { CATEGORY_GLYPHS } from "../lib/mapCategories";
+import type { StrengthProfile } from "../lib/strengthProfile";
+import { designTokens } from "../../player-search/components/pphuntThemeV2";
 import { useTranslation } from "react-i18next";
 
 interface PlayerProfileCardProps {
   player: PlayerProfile;
+  /**
+   * 得意な系統プロファイル（カテゴリマッチの遅延フェーズで算出）。
+   * 算出できた場合だけ、名前の下に得意傾向バッヂを表示する。
+   */
+  strengthProfile?: StrengthProfile | null;
 }
+
+/** 得意な軸の表示名（系統フィルタと同じ語彙を使う）。 */
+const STRONG_AXIS_LABEL_KEYS = {
+  speed: "recommendations.categorySpeed",
+  tech: "recommendations.categoryTech",
+  accuracy: "recommendations.categoryAccuracy",
+} as const;
 
 const numberFormat = new Intl.NumberFormat("en-US");
 const ppFormat = new Intl.NumberFormat("en-US", {
@@ -16,7 +31,10 @@ const ppFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
-export const PlayerProfileCard = ({ player }: PlayerProfileCardProps) => {
+export const PlayerProfileCard = ({
+  player,
+  strengthProfile,
+}: PlayerProfileCardProps) => {
   const { t } = useTranslation();
   const { palette } = useTheme();
   const isDark = palette.mode === "dark";
@@ -116,6 +134,45 @@ export const PlayerProfileCard = ({ player }: PlayerProfileCardProps) => {
                 <ExternalLinkIconV2 />
               </Typography>
             </Stack>
+            {strengthProfile !== null &&
+              strengthProfile !== undefined &&
+              strengthProfile.strongAxes.length > 0 && (
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  useFlexGap
+                  sx={{ alignItems: "center", flexWrap: "wrap" }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    {t("profile.strongStyles")}
+                  </Typography>
+                  {strengthProfile.strongAxes.map((strength) => (
+                    <Chip
+                      key={strength.axis}
+                      size="small"
+                      label={
+                        <Box component="span">
+                          <Box component="span" sx={{ mr: 0.5 }}>
+                            {CATEGORY_GLYPHS[strength.axis]}
+                          </Box>
+                          {t(STRONG_AXIS_LABEL_KEYS[strength.axis])}{" "}
+                          {Math.round(strength.weight * 100)}%
+                        </Box>
+                      }
+                      sx={{
+                        height: 24,
+                        borderRadius: 0,
+                        bgcolor: isDark
+                          ? designTokens.accentSoft.dark
+                          : designTokens.accentSoft.light,
+                        border: "1px solid",
+                        borderColor: "divider",
+                        "& .MuiChip-label": { px: 1 },
+                      }}
+                    />
+                  ))}
+                </Stack>
+              )}
           </Stack>
         </Stack>
 
