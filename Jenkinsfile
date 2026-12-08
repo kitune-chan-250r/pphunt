@@ -125,6 +125,35 @@ pipeline {
         }
       }
     }
+
+    stage('Deploy Staging') {
+      when {
+        expression {
+          env.BRANCH_NAME == 'proto' ||
+          env.GIT_BRANCH == 'proto' ||
+          env.GIT_BRANCH == 'origin/proto'
+        }
+      }
+
+      agent {
+        docker {
+          image 'mcr.microsoft.com/devcontainers/typescript-node:5-26-bookworm'
+          reuseNode true
+        }
+      }
+
+      steps {
+        withCredentials([string(credentialsId: 'cloudflare-api-token', variable: 'CLOUDFLARE_API_TOKEN')]) {
+          sh '''
+            set -eu
+
+            npx wrangler pages deploy dist \
+              --project-name=pphunt-staging \
+              --branch=proto
+          '''
+        }
+      }
+    }
   }
 
   post {
