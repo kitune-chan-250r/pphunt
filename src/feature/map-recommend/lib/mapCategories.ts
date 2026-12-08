@@ -52,13 +52,14 @@ export interface CategoryRatings {
 }
 
 /**
- * 主軸とみなす構成比の下限。3軸均等なら各 1/3 なので、それを明確に
- * 上回る 0.45 以上を「突出している」とする。下回る譜面はバランス。
- * 現在は系統フィルタの判定（recommendationView）だけが使う。
- * カードに出すカテゴリラベルは分布の偏りに弱いこの絶対判定ではなく
- * {@link categoryLabel} の相対判定を使う（理由はそちらのコメント参照）。
+ * 参照平均が無い場合のフォールバック（3軸均等）。カードのカテゴリ
+ * ラベルと系統フィルタの判定で共有する。
  */
-export const DOMINANT_AXIS_MIN_SHARE = 0.45;
+export const UNIFORM_CATEGORY_MIX: CategoryMix = {
+  speed: 1 / 3,
+  tech: 1 / 3,
+  accuracy: 1 / 3,
+};
 
 /**
  * カテゴリラベル（{@link categoryLabel}）で「偏りがある」とみなす、
@@ -123,23 +124,6 @@ export const categoryMixFromRatings = (
 };
 
 /**
- * 最も寄っている軸。構成比が DOMINANT_AXIS_MIN_SHARE 未満しかない譜面は
- * どの軸も突出していないため "balanced" とする。同点の場合は
- * CATEGORY_AXES の順（speed → tech → accuracy）で先の軸を採る。
- * 現在は系統フィルタの判定専用。カードのカテゴリラベルには
- * {@link categoryLabel} を使う。
- */
-export const dominantAxis = (
-  mix: CategoryMix,
-): CategoryAxis | "balanced" => {
-  let best: CategoryAxis = "speed";
-  for (const axis of CATEGORY_AXES) {
-    if (mix[axis] > mix[best]) best = axis;
-  }
-  return mix[best] >= DOMINANT_AXIS_MIN_SHARE ? best : "balanced";
-};
-
-/**
  * カテゴリラベルの参照平均（候補プールの平均構成比）。
  *
  * 3軸そろった BeatLeader 由来の構成比だけを平均する。NPS
@@ -168,7 +152,9 @@ export const categoryReferenceMix = (
 };
 
 /**
- * 譜面のカテゴリラベル（カード表示用）。参照平均（プールの平均構成比）
+ * 譜面のカテゴリラベル。カードのカテゴリチップと系統フィルタの判定で
+ * 共有する（チップの表示とフィルタの該当可否を一致させるため、判定は
+ * 必ずこの関数に一本化する）。参照平均（プールの平均構成比）
  * と比べて最も際立っている軸をラベルとし、際立ちが
  * CATEGORY_LABEL_MIN_EXCESS 未満なら "balanced" とする。
  * 同点の場合は CATEGORY_AXES の順で先の軸を採る。
