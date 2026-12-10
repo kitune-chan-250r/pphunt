@@ -17,6 +17,7 @@ import {
 import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { AsciiPanel } from "../../../common/ascii/AsciiPanel";
 import { AsciiView } from "../../../common/ascii/AsciiView";
+import { AsciiProgress } from "../../../common/ascii/AsciiWidgets";
 import { huntRadar } from "../../../common/ascii/pieces";
 import { SpinnerV2 } from "../../player-search/components/PPHuntIconsV2";
 import {
@@ -135,7 +136,31 @@ export const RecommendationResults = ({
       analysis.unplayed,
     ],
   );
-  const showStrongTab = strengthProfile !== null;
+  // 系統タブの表示条件（案3）: 遅延フェーズの実行中は、結果が入る
+  // 場所自体で進捗を伝えるため、得意タブをローディング状態で先に出す。
+  // プロフィールなしで完了した場合は、タブを開いていないユーザーには
+  // 従来どおりタブを出さないが、開いている最中だった場合は空白の
+  // パネルを避けるため理由をパネル内に出し、その間だけタブを残す。
+  const categoryLoading = analysis.categoryPhase === "loading";
+  const categoryUnavailable =
+    analysis.categoryPhase === "done" &&
+    strengthProfile === null &&
+    analysis.categoryUnavailableReason !== null;
+  const showStrongTab =
+    strengthProfile !== null ||
+    categoryLoading ||
+    (categoryUnavailable && activeTab === 2);
+  const categoryUnavailableMessage = analysis.categoryUnavailableReason
+    ? t(
+        analysis.categoryUnavailableReason === "fetch-failed"
+          ? "recommendations.categoryUnavailableFetchFailed"
+          : analysis.categoryUnavailableReason === "low-coverage"
+            ? "recommendations.categoryUnavailableLowCoverage"
+            : analysis.categoryUnavailableReason === "insufficient-samples"
+              ? "recommendations.categoryUnavailableInsufficientSamples"
+              : "recommendations.categoryUnavailableNoStrongAxis",
+      )
+    : null;
   // カテゴリチップのラベルは候補プール（両タブ）の平均構成比からの
   // 偏りで決める。参照はプール全体で一度だけ計算し、全カードで共有する。
   const categoryReference = useMemo(() => {
@@ -358,7 +383,24 @@ export const RecommendationResults = ({
             />
             {showStrongTab && (
               <Tab
-                label={`${t("recommendations.strongTab")} (${strongList.length})`}
+                label={
+                  strengthProfile !== null ? (
+                    `${t("recommendations.strongTab")} (${strongList.length})`
+                  ) : categoryLoading ? (
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      sx={{ alignItems: "center" }}
+                    >
+                      <span>{t("recommendations.strongTab")}</span>
+                      <Box component="span" aria-hidden sx={{ display: "inline-flex" }}>
+                        <SpinnerV2 size={14} />
+                      </Box>
+                    </Stack>
+                  ) : (
+                    t("recommendations.strongTab")
+                  )
+                }
                 id="recommend-tab-2"
                 aria-controls="recommend-panel-2"
               />
@@ -513,6 +555,36 @@ export const RecommendationResults = ({
           aria-labelledby={`recommend-tab-${visibleTab}`}
           spacing={1.5}
         >
+          {visibleTab === 2 && categoryLoading && (
+            <AsciiPanel sx={{ py: 6, px: 2, textAlign: "center" }}>
+              <Stack spacing={1.5} sx={{ alignItems: "center" }} role="status">
+                <SpinnerV2 size={22} />
+                <Typography variant="body2" color="text.secondary">
+                  {t("recommendations.categoryAnalyzing", {
+                    loaded: analysis.categoryProgress?.loaded ?? 0,
+                    total: analysis.categoryProgress?.total ?? 0,
+                  })}
+                </Typography>
+                <Box sx={{ width: "100%", maxWidth: 420 }}>
+                  <AsciiProgress
+                    value={
+                      analysis.categoryProgress &&
+                      analysis.categoryProgress.total > 0
+                        ? (analysis.categoryProgress.loaded /
+                            analysis.categoryProgress.total) *
+                          100
+                        : undefined
+                    }
+                  />
+                </Box>
+              </Stack>
+            </AsciiPanel>
+          )}
+
+          {visibleTab === 2 && categoryUnavailable && (
+            <Alert severity="info">{categoryUnavailableMessage}</Alert>
+          )}
+
           <LayoutGroup>
             {view.groups.map((group) => {
               const expanded = expandedMapIds.has(group.mapId);
@@ -608,7 +680,9 @@ export const RecommendationResults = ({
             </AsciiPanel>
           )}
 
-          {recommendations.length === 0 && !analysis.error && (
+          {recommendations.length === 0 &&
+            !analysis.error &&
+            !(visibleTab === 2 && (categoryLoading || categoryUnavailable)) && (
             <EmptyState
               isLoading={analysis.isLoading}
               isDone={analysis.phase === "done"}
@@ -626,40 +700,13 @@ export const RecommendationResults = ({
           </Typography>
         )}
 
-        {/* 系統の遅延フェーズの進捗と結果は、リストの表示位置を
-            押し下げないよう結果エリアの最下部に控えめに出す。 */}
-        {analysis.categoryPhase === "loading" && (
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ alignItems: "center" }}
-            role="status"
-          >
-            <SpinnerV2 size={14} />
-            <Typography variant="caption" color="text.secondary">
-              {t("recommendations.categoryAnalyzing", {
-                loaded: analysis.categoryProgress?.loaded ?? 0,
-                total: analysis.categoryProgress?.total ?? 0,
-              })}
-            </Typography>
-          </Stack>
+        {/* 系統の遅延フェーズの進捗は得意タブ側で出す（案3）。
+            判定できなかった理由は、得意タブを開いていない場合に
+            限り結果エリアの最下部に出す（開いている場合はパネル内
+            に同じ理由が出るため、二重表示を避ける）。 */}
+        {categoryUnavailable && visibleTab !== 2 && (
+          <Alert severity="info">{categoryUnavailableMessage}</Alert>
         )}
-        {analysis.categoryPhase === "done" &&
-          analysis.strengthProfile === null &&
-          analysis.categoryUnavailableReason !== null && (
-            <Alert severity="info">
-              {t(
-                analysis.categoryUnavailableReason === "fetch-failed"
-                  ? "recommendations.categoryUnavailableFetchFailed"
-                  : analysis.categoryUnavailableReason === "low-coverage"
-                    ? "recommendations.categoryUnavailableLowCoverage"
-                    : analysis.categoryUnavailableReason ===
-                        "insufficient-samples"
-                      ? "recommendations.categoryUnavailableInsufficientSamples"
-                      : "recommendations.categoryUnavailableNoStrongAxis",
-              )}
-            </Alert>
-          )}
       </Stack>
     </PlaylistExportProvider>
   );

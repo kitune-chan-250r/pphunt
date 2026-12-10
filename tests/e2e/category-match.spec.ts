@@ -20,8 +20,12 @@ import type {
  * - プレイ済み譜面が少ない（サンプル不足）場合は、得意プロファイルが
  *   無効化され、タブも得意バッヂも出ず、無効化理由が表示されること
  *   （カテゴリチップ自体は特徴量があれば出る）。
- * - 遅延フェーズの途中（候補分の取得が保留されている間）は進捗表示が
- *   出て、得意タブもチップも先行表示されないこと（最終結果のみ公開）。
+ * - 遅延フェーズの途中（候補分の取得が保留されている間）は、得意タブ
+ *   がローディング状態で表示され、タブ内に進捗が出ること。ただし
+ *   得意バッヂや候補などの結果は先行表示されないこと（最終結果のみ
+ *   公開）。ローディング中のタブを開いたままプロフィールなしで完了
+ *   した場合は、パネル内に理由が表示され、選択中タブが宙に浮かない
+ *   こと。
  * - NPS フォールバックの正規化母集団が候補追加で変わり、最終結果で
  *   得意プロファイルが立たないケースでは、タブが出現せず理由が表示
  *   され、選択中タブが宙に浮かないこと。
@@ -499,7 +503,7 @@ test("サンプル不足では得意タブもバッヂも出ない", async ({ pa
   ).toBeVisible();
 });
 
-test("遅延フェーズの途中は進捗が出て、得意タブとバッヂは先行表示されない", async ({
+test("遅延フェーズの途中は得意タブがローディング状態で出て、結果は先行表示されない", async ({
   page,
 }) => {
   let releaseGate = () => {};
@@ -509,24 +513,82 @@ test("遅延フェーズの途中は進捗が出て、得意タブとバッヂ�
   await installApiMocks(page, richTargetScores, { candidateGate });
   await runAnalysis(page);
 
-  // 候補分の取得が保留されている間、進捗（プレイ済み分まで解決済み）が
-  // 表示され、得意タブもバッヂもまだ出ない（最終結果のみ公開する仕様）。
-  await expect(page.getByText(/系統を解析中…（36 \/ 40）/)).toBeVisible({
-    timeout: 30_000,
+  // 候補分の取得が保留されている間、得意タブはローディング状態
+  // （件数なし）で表示されるが、得意バッヂや候補などの結果はまだ
+  // 出ない（最終結果のみ公開する仕様）。
+  const strongTab = page.getByRole("tab", {
+    name: "得意な系統の譜面",
+    exact: true,
   });
+  await expect(strongTab).toBeVisible({ timeout: 30_000 });
   await expect(
-    page.getByRole("tab", { name: /得意な系統の譜面/ }),
+    page.getByRole("tab", { name: /得意な系統の譜面 \(\d+\)/ }),
   ).toHaveCount(0);
   await expect(page.getByText("得意なスピード譜面")).toHaveCount(0);
   await expect(page.getByText("テック譜面")).toHaveCount(0);
   await expect(page.getByText("得意傾向")).toHaveCount(0);
 
-  // ゲートを解放すると最終結果が公開され、進捗表示は消える。
+  // ローディング状態のタブを開くと、進捗（プレイ済み分まで解決済み）
+  // がパネル内に表示される。
+  await strongTab.click();
+  await expect(page.getByText(/系統を解析中…（36 \/ 40）/)).toBeVisible();
+
+  // ゲートを解放すると最終結果が公開され、タブは件数付きになり、
+  // 進捗表示は消えて候補が並ぶ。
   releaseGate();
   await expect(
     page.getByRole("tab", { name: "得意な系統の譜面 (1)" }),
   ).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/系統を解析中/)).toHaveCount(0);
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article").first()).toContainText(
+    "Speed Candidate",
+  );
+});
+
+test("得意タブを開いたままプロフィールなしで完了すると、パネル内に理由が表示される", async ({
+  page,
+}) => {
+  let releaseGate = () => {};
+  const candidateGate = new Promise<void>((resolve) => {
+    releaseGate = resolve;
+  });
+  await installApiMocks(page, poorTargetScores, { candidateGate });
+  await runAnalysis(page);
+
+  // ローディング状態の得意タブを開き、進捗が見える状態にする。
+  const strongTab = page.getByRole("tab", {
+    name: "得意な系統の譜面",
+    exact: true,
+  });
+  await expect(strongTab).toBeVisible({ timeout: 30_000 });
+  await strongTab.click();
+  await expect(page.getByText(/系統を解析中/)).toBeVisible();
+
+  releaseGate();
+
+  // 開いているタブが空白にならず、理由がパネル内に表示される。
+  // 選択中タブは得意タブのまま、1つだけ存在する。
+  await expect(
+    page.getByText(
+      /プレイ済み譜面のサンプルが不足しているため、得意な系統を判定できませんでした。|突出して得意な系統は見つかりませんでした。/,
+    ),
+  ).toBeVisible({ timeout: 30_000 });
+  const selectedTabs = page.getByRole("tab", { selected: true });
+  await expect(selectedTabs).toHaveCount(1);
+  await expect(selectedTabs).toHaveText(/得意な系統の譜面/);
+
+  // 他のタブへ移ると得意タブは消える（開いていないユーザー向けの
+  // 従来動作）。理由は結果エリアの下部に残る。
+  await page.getByRole("tab", { name: /スコア更新候補/ }).click();
+  await expect(
+    page.getByRole("tab", { name: /得意な系統の譜面/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(
+      /プレイ済み譜面のサンプルが不足しているため、得意な系統を判定できませんでした。|突出して得意な系統は見つかりませんでした。/,
+    ),
+  ).toBeVisible();
 });
 
 /**
