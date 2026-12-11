@@ -32,7 +32,7 @@ type AnalyticsEvent =
     }
   | {
       event: "recommendation_tab_selected";
-      recommendation_type: "improvements" | "unplayed";
+      recommendation_type: "improvements" | "unplayed" | "strong-suit";
     }
   | {
       event: "leaderboard_opened";
