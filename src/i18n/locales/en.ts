@@ -14,6 +14,7 @@ const en = {
   page: {
     title: "PPHunt | Recommended ScoreSaber maps for earning PP (Beat Saber)",
     guide: "PP Guide: How ScoreSaber PP works and how to gain it efficiently",
+    examples: "Analysis examples by rank band",
   },
   search: {
     placeholder: "Enter a player name to search",

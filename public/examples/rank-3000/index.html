@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>世界順位3,000位前後のプレイヤーはどの譜面でPPを伸ばせる？分析事例 | PPHunt</title>
+    <meta
+      name="description"
+      content="ScoreSaber世界順位3,000位前後のプレイヤーをPPHuntで分析した事例。得意傾向はスピード56%・テック44%のバランス型で、過去に低精度で通した譜面の更新にΔPP67〜96の伸びしろが残る帯の実例を紹介します。"
+    />
+    <link rel="canonical" href="https://pphunt.rakas.cc/examples/rank-3000/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/png" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:title"
+      content="世界順位3,000位前後のプレイヤーはどの譜面でPPを伸ばせる？分析事例 | PPHunt"
+    />
+    <meta
+      property="og:description"
+      content="ScoreSaber世界順位3,000位前後のプレイヤーをPPHuntで分析した事例。得意傾向はスピード56%・テック44%のバランス型で、過去に低精度で通した譜面の更新にΔPP67〜96の伸びしろが残る帯の実例を紹介します。"
+    />
+    <meta property="og:url" content="https://pphunt.rakas.cc/examples/rank-3000/" />
+    <meta property="og:image" content="https://pphunt.rakas.cc/og.png" />
+    <meta property="og:site_name" content="PPHunt" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="世界順位3,000位前後のプレイヤーはどの譜面でPPを伸ばせる？分析事例 | PPHunt"
+    />
+    <meta
+      name="twitter:description"
+      content="ScoreSaber世界順位3,000位前後のプレイヤーをPPHuntで分析した事例。得意傾向はスピード56%・テック44%のバランス型で、過去に低精度で通した譜面の更新にΔPP67〜96の伸びしろが残る帯の実例を紹介します。"
+    />
+    <meta name="twitter:image" content="https://pphunt.rakas.cc/og.png" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="#09090b"
+    />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content="#faf9f8"
+    />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "世界順位3,000位前後のプレイヤーはどの譜面でPPを伸ばせる？分析事例",
+      "description": "ScoreSaber世界順位3,000位前後のプレイヤーをPPHuntで分析した事例。得意傾向はスピード56%・テック44%のバランス型で、過去に低精度で通した譜面の更新にΔPP67〜96の伸びしろが残る帯の実例を紹介します。",
+      "inLanguage": "ja",
+      "datePublished": "2026-12-11",
+      "dateModified": "2026-12-11",
+      "image": "https://pphunt.rakas.cc/og.png",
+      "mainEntityOfPage": "https://pphunt.rakas.cc/examples/rank-3000/",
+      "author": { "@type": "Organization", "name": "PPHunt", "url": "https://pphunt.rakas.cc/" },
+      "publisher": { "@type": "Organization", "name": "PPHunt", "url": "https://pphunt.rakas.cc/" }
+    }
+    </script>
+    <style>
+      :root {
+        --canvas: #faf9f8;
+        --surface: #ffffff;
+        --ink: #221e1c;
+        --muted: #78716c;
+        --hairline: #e7e5e4;
+        --accent: #facc15;
+        --accent-ink: #422006;
+        --accent-soft: rgba(250, 204, 21, 0.16);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #09090b;
+          --surface: #141416;
+          --ink: #e7e7e4;
+          --muted: #a8a29e;
+          --hairline: #2a2a2e;
+          --accent-soft: rgba(250, 204, 21, 0.14);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans",
+          "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+        font-size: 16px;
+        line-height: 1.9;
+      }
+      .site-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .wordmark {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .wordmark::before {
+        content: "";
+        display: inline-block;
+        width: 0.65em;
+        height: 0.65em;
+        margin-right: 0.45em;
+        background: var(--accent);
+      }
+      .header-link {
+        color: var(--muted);
+        font-size: 0.875rem;
+        text-decoration: none;
+      }
+      .header-link:hover { color: var(--ink); text-decoration: underline; }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 32px 20px 16px;
+      }
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.5;
+        margin: 0 0 16px;
+      }
+      h2 {
+        font-size: 1.3rem;
+        line-height: 1.5;
+        margin: 44px 0 12px;
+        padding-left: 12px;
+        border-left: 4px solid var(--accent);
+      }
+      h3 {
+        font-size: 1.05rem;
+        margin: 26px 0 8px;
+      }
+      p { margin: 0 0 14px; }
+      ul, ol { margin: 0 0 14px; padding-left: 1.4em; }
+      li { margin-bottom: 6px; }
+      strong { font-weight: 700; }
+      .lead { color: var(--ink); }
+      .date { color: var(--muted); font-size: 0.875rem; margin: 0; }
+      .note { color: var(--muted); font-size: 0.875rem; }
+      .table-wrap { overflow-x: auto; margin: 0 0 14px; }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.875rem;
+        line-height: 1.6;
+        background: var(--surface);
+      }
+      th, td {
+        border: 1px solid var(--hairline);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th { background: var(--accent-soft); font-weight: 700; white-space: nowrap; }
+      td.num, th.num { text-align: right; white-space: nowrap; }
+      .cta {
+        background: var(--surface);
+        border: 1px solid var(--hairline);
+        padding: 20px;
+        margin: 28px 0;
+        text-align: center;
+      }
+      .cta p { margin-bottom: 12px; }
+      .cta a {
+        display: inline-block;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 700;
+        text-decoration: none;
+        padding: 10px 26px;
+      }
+      .cta a:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+      .band-list { list-style: none; padding: 0; }
+      .band-list li {
+        border: 1px solid var(--hairline);
+        background: var(--surface);
+        padding: 14px 18px;
+        margin-bottom: 12px;
+      }
+      .band-list a { color: var(--ink); font-weight: 700; text-decoration: none; }
+      .band-list a:hover { text-decoration: underline; }
+      .band-list p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+      .site-footer {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 20px;
+        border-top: 1px solid var(--hairline);
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .site-footer a { color: var(--muted); }
+      @media (max-width: 600px) {
+        h1 { font-size: 1.45rem; }
+        main { padding-top: 24px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/">PPHUNT</a>
+      <a class="header-link" href="/">ツールを開く →</a>
+    </header>
+
+    <main>
+      <h1>世界順位3,000位前後のプレイヤーはどの譜面でPPを伸ばせる？分析事例</h1>
+      <p class="date">
+        公開日: <time datetime="2026-12-11">2026年12月11日</time>（2026年12月11日時点の分析事例）
+      </p>
+      <p class="lead">世界順位3,000位前後、合計PPは約9,200。この事例のプレイヤーはスピード56%・テック44%のバランス型です。この帯の特徴は、過去に低めの精度でクリアした譜面に大きな更新の伸びしろが残っていること。スコア更新候補の上位にはΔPP80前後の譜面が並びます。</p>
+
+      <h2>事例プロフィール</h2>
+      <div class="table-wrap">
+        <table>
+          <tbody>
+            <tr><th>順位帯</th><td>世界順位3,000位前後</td></tr>
+            <tr><th>合計PP</th><td>約9,200 PP</td></tr>
+            <tr><th>平均精度</th><td>88.2%</td></tr>
+            <tr><th>+1PPに必要なPP</th><td>約310 PP</td></tr>
+            <tr><th>得意傾向</th><td>スピード 56% ／ テック 44%</td></tr>
+            <tr><th>候補件数</th><td>スコア更新候補 50件 ／ 未プレイ・PP候補 46件 ／ 得意な系統の譜面 24件</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        ※ プレイヤー名は匿名化し、順位は帯表記、合計PPなどは丸めた値で掲載しています。数値は2026年12月11日にPPHuntで実際に分析した結果のスナップショットです。
+      </p>
+
+      <h2>得意な系統の譜面 TOP5</h2>
+      <p>
+        PPHuntは、プレイ済み譜面の実績から「スピード／テック／精度」のどの系統が得意かを判定し、その系統に合った譜面を提案します。この事例で上位に来た5譜面がこちらです。ΔPPは、その譜面で予測精度を出した場合に合計PPが増える見込みです。未プレイ譜面については「周辺プレイヤーの最高精度で取れた場合」と「中央値の精度で取れた場合」の2通りを示しています。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>譜面</th><th>難易度</th><th class="num">stars</th><th class="num">予測精度</th><th class="num">ΔPP</th><th>系統</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>21st Century Humor But It&#x27;s A Rave Song (RADIO VERSION)</td><td>Expert+</td><td class="num">10.07</td><td class="num">83.3%</td><td class="num">+8.9（中央値ベース +7.3）</td><td>得意なテック譜面</td></tr>
+            <tr><td>Duallel Spirit</td><td>Expert+</td><td class="num">8.23</td><td class="num">90.3%</td><td class="num">+67.5</td><td>得意なテック譜面</td></tr>
+            <tr><td>DANGEROOOOUS JUNGLE</td><td>Expert</td><td class="num">8.69</td><td class="num">88.9%</td><td class="num">+42.7（中央値ベース +9.1）</td><td>得意なスピード譜面</td></tr>
+            <tr><td>I must apologise</td><td>Expert+</td><td class="num">9.34</td><td class="num">86.6%</td><td class="num">+96.4</td><td>得意なテック譜面</td></tr>
+            <tr><td>Happppy song</td><td>Expert+</td><td class="num">10.22</td><td class="num">82.5%</td><td class="num">+2.0</td><td>バランス譜面</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>スコア更新候補の上位</h2>
+      <p>
+        すでにプレイした譜面のうち、精度を上げることでPPが伸びそうな候補の上位です。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>譜面</th><th>難易度</th><th class="num">stars</th><th class="num">予測精度</th><th class="num">ΔPP</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Spin Eternally</td><td>Expert+</td><td class="num">9.63</td><td class="num">85.4%</td><td class="num">+83.8</td></tr>
+            <tr><td>YoiYoi Kokon</td><td>Expert+</td><td class="num">8.95</td><td class="num">88.1%</td><td class="num">+72.6</td></tr>
+            <tr><td>Feelin Sky (Camellia&#x27;s &quot;200step&quot; Self-remix)</td><td>Expert+</td><td class="num">8.66</td><td class="num">89.0%</td><td class="num">+85.9</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>世界順位3,000位前後でPPを伸ばす考え方</h2>
+      <h3>更新候補に大きな伸びしろが残る帯</h3>
+      <p>スコア更新候補の上位3件はいずれもΔPP70〜86。実力が上がった今なら、過去に低精度で通した8〜10スター譜面を再挑戦するだけで大きく伸びます。この帯で最も効率が良いのは、まず更新候補の上位を潰すことです。</p>
+      <h3>バランス型は候補の幅が広い</h3>
+      <p>スピードとテックの両方が得意傾向に入るため、得意な系統の候補も両系統から出てきます。予測精度は82〜90%と幅があり、譜面ごとの相性の見極めが重要になります。</p>
+      <h3>未プレイ譜面は「精度次第で化ける」</h3>
+      <p>未プレイ候補のΔPPは、周辺最高ベースでは+42.7でも中央値ベースでは+9.1と差が大きいものがあります。周辺プレイヤーの中央値程度の精度ではあまり伸びず、上位の精度を出せて初めて大きく伸びる、という意味です。</p>
+      <h3>+1PPは約310PP</h3>
+      <p>更新候補の上位を4〜5譜面仕上げれば順位が動く計算です。未プレイ開拓より更新優先が、この帯の定石と言えます。</p>
+
+      <div class="cta">
+        <p>あなたの実績から、今いちばん伸びる譜面を提案します。無料・ログイン不要です。</p>
+        <a href="https://pphunt.rakas.cc/">PPHuntでおすすめ譜面を見る</a>
+      </div>
+
+      <h2>他の順位帯の分析事例</h2>
+      <ul>
+        <li><a href="/examples/rank-30/">世界トップ30付近の分析事例</a></li>
+        <li><a href="/examples/rank-1000/">世界順位1,000位前後の分析事例</a></li>
+        <li><a href="/examples/rank-10000/">世界順位10,000位前後の分析事例</a></li>
+      </ul>
+      <p>
+        PPの仕組み自体を知りたい方は、<a href="/guide/">PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方</a>もあわせてどうぞ。
+      </p>
+      <p class="note">
+        ※ 予測精度やΔPPは、周辺プレイヤーの実績をもとにした見積もりであり、結果を保証するものではありません。事例の数値は分析時点のもので、現在の順位や候補とは異なる場合があります。
+      </p>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        <a href="https://pphunt.rakas.cc/">PPHunt（ScoreSaber PPおすすめ譜面ツール）</a>
+        — Beat Saberプレイヤーのための、検証済みおすすめ譜面ツール。
+        <a href="/guide/">PPガイド</a>／<a href="/examples/">順位帯別の分析事例</a>
+      </p>
+    </footer>
+  </body>
+</html>

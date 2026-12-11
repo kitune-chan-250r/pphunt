@@ -265,6 +265,9 @@ export const PPHuntPageV2 = () => {
             zIndex: 1,
             display: "flex",
             justifyContent: "center",
+            flexWrap: "wrap",
+            columnGap: 3,
+            rowGap: 0.5,
             px: 2,
             py: 2,
             borderTop: `1px solid ${isDark ? designTokens.hairline.dark : designTokens.hairline.light}`,
@@ -277,6 +280,14 @@ export const PPHuntPageV2 = () => {
             variant="body2"
           >
             {t("page.guide")}
+          </Link>
+          <Link
+            href="/examples/"
+            underline="hover"
+            color="text.secondary"
+            variant="body2"
+          >
+            {t("page.examples")}
           </Link>
         </Box>
         <BuildVersionV2 />

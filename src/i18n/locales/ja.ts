@@ -12,6 +12,7 @@ const ja = {
   page: {
     title: "PPHunt | ScoreSaber PP稼ぎ向けおすすめ譜面ツール（Beat Saber）",
     guide: "PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方",
+    examples: "順位帯別の分析事例",
   },
   search: {
     placeholder: "検索するプレイヤー名を入力",
