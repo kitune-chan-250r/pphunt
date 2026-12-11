@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>順位帯別の分析事例：あなたの順位帯ではどの譜面でPPが伸びる？ | PPHunt</title>
+    <meta
+      name="description"
+      content="ScoreSaberの世界順位トップ30付近から10,000位前後まで、4つの順位帯のプレイヤーをPPHuntで実際に分析した事例集。得意傾向やおすすめ譜面、ΔPPの伸びしろは順位帯でどう変わるのかを紹介します。"
+    />
+    <link rel="canonical" href="https://pphunt.rakas.cc/examples/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/png" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="article" />
+    <meta
+      property="og:title"
+      content="順位帯別の分析事例：あなたの順位帯ではどの譜面でPPが伸びる？ | PPHunt"
+    />
+    <meta
+      property="og:description"
+      content="ScoreSaberの世界順位トップ30付近から10,000位前後まで、4つの順位帯のプレイヤーをPPHuntで実際に分析した事例集。得意傾向やおすすめ譜面、ΔPPの伸びしろは順位帯でどう変わるのかを紹介します。"
+    />
+    <meta property="og:url" content="https://pphunt.rakas.cc/examples/" />
+    <meta property="og:image" content="https://pphunt.rakas.cc/og.png" />
+    <meta property="og:site_name" content="PPHunt" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="順位帯別の分析事例：あなたの順位帯ではどの譜面でPPが伸びる？ | PPHunt"
+    />
+    <meta
+      name="twitter:description"
+      content="ScoreSaberの世界順位トップ30付近から10,000位前後まで、4つの順位帯のプレイヤーをPPHuntで実際に分析した事例集。得意傾向やおすすめ譜面、ΔPPの伸びしろは順位帯でどう変わるのかを紹介します。"
+    />
+    <meta name="twitter:image" content="https://pphunt.rakas.cc/og.png" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: dark)"
+      content="#09090b"
+    />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content="#faf9f8"
+    />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "順位帯別の分析事例：あなたの順位帯ではどの譜面でPPが伸びる？",
+      "description": "ScoreSaberの世界順位トップ30付近から10,000位前後まで、4つの順位帯のプレイヤーをPPHuntで実際に分析した事例集。得意傾向やおすすめ譜面、ΔPPの伸びしろは順位帯でどう変わるのかを紹介します。",
+      "inLanguage": "ja",
+      "datePublished": "2026-12-11",
+      "dateModified": "2026-12-11",
+      "image": "https://pphunt.rakas.cc/og.png",
+      "mainEntityOfPage": "https://pphunt.rakas.cc/examples/",
+      "author": { "@type": "Organization", "name": "PPHunt", "url": "https://pphunt.rakas.cc/" },
+      "publisher": { "@type": "Organization", "name": "PPHunt", "url": "https://pphunt.rakas.cc/" }
+    }
+    </script>
+    <style>
+      :root {
+        --canvas: #faf9f8;
+        --surface: #ffffff;
+        --ink: #221e1c;
+        --muted: #78716c;
+        --hairline: #e7e5e4;
+        --accent: #facc15;
+        --accent-ink: #422006;
+        --accent-soft: rgba(250, 204, 21, 0.16);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --canvas: #09090b;
+          --surface: #141416;
+          --ink: #e7e7e4;
+          --muted: #a8a29e;
+          --hairline: #2a2a2e;
+          --accent-soft: rgba(250, 204, 21, 0.14);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans",
+          "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+        font-size: 16px;
+        line-height: 1.9;
+      }
+      .site-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--hairline);
+      }
+      .wordmark {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .wordmark::before {
+        content: "";
+        display: inline-block;
+        width: 0.65em;
+        height: 0.65em;
+        margin-right: 0.45em;
+        background: var(--accent);
+      }
+      .header-link {
+        color: var(--muted);
+        font-size: 0.875rem;
+        text-decoration: none;
+      }
+      .header-link:hover { color: var(--ink); text-decoration: underline; }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 32px 20px 16px;
+      }
+      h1 {
+        font-size: 1.75rem;
+        line-height: 1.5;
+        margin: 0 0 16px;
+      }
+      h2 {
+        font-size: 1.3rem;
+        line-height: 1.5;
+        margin: 44px 0 12px;
+        padding-left: 12px;
+        border-left: 4px solid var(--accent);
+      }
+      h3 {
+        font-size: 1.05rem;
+        margin: 26px 0 8px;
+      }
+      p { margin: 0 0 14px; }
+      ul, ol { margin: 0 0 14px; padding-left: 1.4em; }
+      li { margin-bottom: 6px; }
+      strong { font-weight: 700; }
+      .lead { color: var(--ink); }
+      .date { color: var(--muted); font-size: 0.875rem; margin: 0; }
+      .note { color: var(--muted); font-size: 0.875rem; }
+      .table-wrap { overflow-x: auto; margin: 0 0 14px; }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.875rem;
+        line-height: 1.6;
+        background: var(--surface);
+      }
+      th, td {
+        border: 1px solid var(--hairline);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th { background: var(--accent-soft); font-weight: 700; white-space: nowrap; }
+      td.num, th.num { text-align: right; white-space: nowrap; }
+      .cta {
+        background: var(--surface);
+        border: 1px solid var(--hairline);
+        padding: 20px;
+        margin: 28px 0;
+        text-align: center;
+      }
+      .cta p { margin-bottom: 12px; }
+      .cta a {
+        display: inline-block;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 700;
+        text-decoration: none;
+        padding: 10px 26px;
+      }
+      .cta a:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
+      .band-list { list-style: none; padding: 0; }
+      .band-list li {
+        border: 1px solid var(--hairline);
+        background: var(--surface);
+        padding: 14px 18px;
+        margin-bottom: 12px;
+      }
+      .band-list a { color: var(--ink); font-weight: 700; text-decoration: none; }
+      .band-list a:hover { text-decoration: underline; }
+      .band-list p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+      .site-footer {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 20px;
+        border-top: 1px solid var(--hairline);
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .site-footer a { color: var(--muted); }
+      @media (max-width: 600px) {
+        h1 { font-size: 1.45rem; }
+        main { padding-top: 24px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="/">PPHUNT</a>
+      <a class="header-link" href="/">ツールを開く →</a>
+    </header>
+
+    <main>
+      <h1>順位帯別の分析事例：あなたの順位帯ではどの譜面でPPが伸びる？</h1>
+      <p class="date">
+        公開日: <time datetime="2026-12-11">2026年12月11日</time>（2026年12月11日時点の分析事例）
+      </p>
+      <p class="lead">
+        「どの譜面をやればPPが伸びるか」は、あなたの順位帯によって答えがまったく違います。最上位帯では未プレイ譜面が枯れて精度の詰め合いになり、10,000位前後では未プレイ譜面を埋めるだけで順位が跳ねます。このページでは、4つの順位帯のプレイヤーを実際にPPHuntで分析した事例を紹介します。自分の順位帯に近い事例から読んでみてください。
+      </p>
+
+      <h2>順位帯別の事例一覧</h2>
+      <ul class="band-list">
+        <li>
+          <a href="/examples/rank-30/">世界トップ30付近の分析事例</a>
+          <p>合計PP約18,000・平均精度97.7%。未プレイ候補は12件のみで、伸びしろは精度98%前後の更新勝負。</p>
+        </li>
+        <li>
+          <a href="/examples/rank-1000/">世界順位1,000位前後の分析事例</a>
+          <p>合計PP約12,300・得意傾向スピード75%。得意系統の11〜12スター譜面で確実に取るタイプの事例。</p>
+        </li>
+        <li>
+          <a href="/examples/rank-3000/">世界順位3,000位前後の分析事例</a>
+          <p>合計PP約9,200・スピード/テックのバランス型。過去スコアの更新にΔPP70〜96の伸びしろが残る帯。</p>
+        </li>
+        <li>
+          <a href="/examples/rank-10000/">世界順位10,000位前後の分析事例</a>
+          <p>合計PP約3,800・得意傾向精度100%。+1PPは約9PPで、未プレイの精度譜面に大きな伸びしろ。</p>
+        </li>
+      </ul>
+
+      <h2>事例の読み方</h2>
+      <ul>
+        <li><strong>得意傾向</strong>：プレイ済み譜面の実績から判定した「スピード／テック／精度」の得意系統の割合です。同じ順位帯でもプレイヤーによって傾向は大きく違います。</li>
+        <li><strong>予測精度</strong>：その譜面で出せそうな精度の見積もりです。周辺プレイヤーの実績と本人の精度傾向から算出しています。</li>
+        <li><strong>ΔPP</strong>：予測精度を出した場合に合計PPが増える見込みです。未プレイ譜面は「周辺プレイヤーの最高精度で取れた場合」と「中央値の精度で取れた場合」の2通りを示しています。</li>
+        <li><strong>+1PPに必要なPP</strong>：合計PPを1増やすのに必要なPP量の目安です。順位帯が上がるほど大きくなり、1譜面の更新で順位がどれだけ動くかの指標になります。</li>
+      </ul>
+      <p class="note">
+        ※ プレイヤー名は匿名化し、順位は帯表記、合計PPなどは丸めた値で掲載しています。数値は2026年12月11日にPPHuntで実際に分析した結果のスナップショットで、予測は結果を保証するものではありません。
+      </p>
+
+      <div class="cta">
+        <p>あなたの実績から、今いちばん伸びる譜面を提案します。無料・ログイン不要です。</p>
+        <a href="https://pphunt.rakas.cc/">PPHuntでおすすめ譜面を見る</a>
+      </div>
+
+      <p>
+        PPの仕組み自体を知りたい方は、<a href="/guide/">PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方</a>もあわせてどうぞ。
+      </p>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        <a href="https://pphunt.rakas.cc/">PPHunt（ScoreSaber PPおすすめ譜面ツール）</a>
+        — Beat Saberプレイヤーのための、検証済みおすすめ譜面ツール。
+        <a href="/guide/">PPガイド</a>／<a href="/examples/">順位帯別の分析事例</a>
+      </p>
+    </footer>
+  </body>
+</html>
