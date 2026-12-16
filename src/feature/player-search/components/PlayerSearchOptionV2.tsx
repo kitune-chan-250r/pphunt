@@ -4,6 +4,7 @@ import { CountryFlagV2 } from "./CountryFlagV2";
 import { StarIconV2 } from "./PPHuntIconsV2";
 import { designTokens } from "./pphuntThemeV2";
 import type { Player } from "../../scoresaber/types/PlayerSearchResult";
+import type { StarredDelta } from "../lib/starredPlayers";
 import { useTranslation } from "react-i18next";
 
 export interface PlayerSearchOptionV2Props {
@@ -14,7 +15,20 @@ export interface PlayerSearchOptionV2Props {
   isStarred?: boolean;
   /** ☆ボタン押下時のトグル。未指定ならボタンを表示しない。 */
   onToggleStar?: (player: Player) => void;
+  /**
+   * ☆登録の基準値に対する変動。ある場合、行にPP変動を表示し、
+   * マウスオーバーのツールチップで順位変動も出す（Issue #38）。
+   */
+  delta?: StarredDelta | null;
 }
+
+/** PP変動の表示形（+123 / -45 / ±0）。 */
+const formatPpDelta = (ppDelta: number): string =>
+  ppDelta > 0 ? `+${ppDelta}` : ppDelta < 0 ? `${ppDelta}` : "±0";
+
+/** 順位変動の表示形（正 = 上昇 ↑ / 負 = 下降 ↓ / 0 = ±0）。 */
+const formatRankDelta = (rankDelta: number): string =>
+  rankDelta > 0 ? `↑${rankDelta}` : rankDelta < 0 ? `↓${-rankDelta}` : "±0";
 
 /**
  * Extracted option renderer for the Autocomplete list.
@@ -27,10 +41,24 @@ export const PlayerSearchOptionV2 = ({
   isDark,
   isStarred = false,
   onToggleStar,
+  delta = null,
 }: PlayerSearchOptionV2Props) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { key, ...rest } = props;
   const player = typeof option === "string" ? null : option;
+
+  // マウスオーバーのツールチップ。☆ボタンと同じ理由で MUI Tooltip では
+  // なくネイティブ title を使う（listbox 内の popper がクリックを塞ぐため）。
+  const deltaTitle =
+    player && delta
+      ? t("search.starredDeltaTooltip", {
+          date: new Date(delta.baselineAt).toLocaleDateString(i18n.language),
+          pp: formatPpDelta(delta.ppDelta),
+          rank: formatRankDelta(delta.rankDelta),
+          country: player.country || "—",
+          countryRank: formatRankDelta(delta.countryRankDelta),
+        })
+      : undefined;
 
   // The row itself selects the player, so keep the star button's events
   // from bubbling up to the <li>. preventDefault on mousedown keeps focus
@@ -53,7 +81,7 @@ export const PlayerSearchOptionV2 = ({
   };
 
   return (
-    <li key={key} {...rest}>
+    <li key={key} {...rest} title={deltaTitle}>
       <Stack
         direction="row"
         spacing={1.5}
@@ -94,6 +122,21 @@ export const PlayerSearchOptionV2 = ({
             </Stack>
           ) : null}
         </Box>
+
+        {player && delta ? (
+          <Box
+            sx={{
+              flexShrink: 0,
+              fontSize: "0.75rem",
+              color: "text.secondary",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {t("search.starredPpDelta", {
+              value: formatPpDelta(delta.ppDelta),
+            })}
+          </Box>
+        ) : null}
 
         {player && onToggleStar ? (
           // A native title instead of MUI Tooltip: a Tooltip popper rendered
