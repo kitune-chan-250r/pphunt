@@ -24,6 +24,9 @@ const ja = {
     failed: "プレイヤーの検索に失敗しました。再度お試しください。",
     star: "お気に入りに追加",
     unstar: "お気に入りから解除",
+    starredPpDelta: "{{value}} PP",
+    starredDeltaTooltip:
+      "基準日 {{date}} から PP {{pp}} / グローバル順位 {{rank}} / {{country}}順位 {{countryRank}}",
   },
   country: {
     unknown: "不明",
