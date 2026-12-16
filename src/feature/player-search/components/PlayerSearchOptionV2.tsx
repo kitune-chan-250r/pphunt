@@ -1,4 +1,4 @@
-import { Box, IconButton, Stack } from "@mui/material";
+import { Box, IconButton, Stack, Tooltip } from "@mui/material";
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, Key } from "react";
 import { CountryFlagV2 } from "./CountryFlagV2";
 import { StarIconV2 } from "./PPHuntIconsV2";
@@ -43,22 +43,19 @@ export const PlayerSearchOptionV2 = ({
   onToggleStar,
   delta = null,
 }: PlayerSearchOptionV2Props) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { key, ...rest } = props;
   const player = typeof option === "string" ? null : option;
 
-  // マウスオーバーのツールチップ。☆ボタンと同じ理由で MUI Tooltip では
-  // なくネイティブ title を使う（listbox 内の popper がクリックを塞ぐため）。
-  const deltaTitle =
-    player && delta
-      ? t("search.starredDeltaTooltip", {
-          date: new Date(delta.baselineAt).toLocaleDateString(i18n.language),
-          pp: formatPpDelta(delta.ppDelta),
-          rank: formatRankDelta(delta.rankDelta),
-          country: player.country || "—",
-          countryRank: formatRankDelta(delta.countryRankDelta),
-        })
-      : undefined;
+  // マウスオーバーのツールチップ。表記は日英共通の3行固定。
+  const deltaTooltip =
+    player && delta ? (
+      <Box sx={{ fontVariantNumeric: "tabular-nums", lineHeight: 1.6 }}>
+        <Box>PP {formatPpDelta(delta.ppDelta)}</Box>
+        <Box>global {formatRankDelta(delta.rankDelta)}</Box>
+        <Box>country {formatRankDelta(delta.countryRankDelta)}</Box>
+      </Box>
+    ) : null;
 
   // The row itself selects the player, so keep the star button's events
   // from bubbling up to the <li>. preventDefault on mousedown keeps focus
@@ -80,8 +77,7 @@ export const PlayerSearchOptionV2 = ({
     }
   };
 
-  return (
-    <li key={key} {...rest} title={deltaTitle}>
+  const row = (
       <Stack
         direction="row"
         spacing={1.5}
@@ -132,9 +128,7 @@ export const PlayerSearchOptionV2 = ({
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            {t("search.starredPpDelta", {
-              value: formatPpDelta(delta.ppDelta),
-            })}
+            PP {formatPpDelta(delta.ppDelta)}
           </Box>
         ) : null}
 
@@ -168,6 +162,17 @@ export const PlayerSearchOptionV2 = ({
           </IconButton>
         ) : null}
       </Stack>
+  );
+
+  return (
+    <li key={key} {...rest}>
+      {deltaTooltip ? (
+        <Tooltip title={deltaTooltip} placement="right" disableInteractive>
+          {row}
+        </Tooltip>
+      ) : (
+        row
+      )}
     </li>
   );
 };
