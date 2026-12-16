@@ -17,6 +17,7 @@ import { PlayerSearchOptionV2 } from "./PlayerSearchOptionV2";
 import { LoadingListboxV2 } from "./LoadingListboxV2";
 import { designTokens } from "./pphuntThemeV2";
 import type { Player } from "../../scoresaber/types/PlayerSearchResult";
+import type { StarredDelta } from "../lib/starredPlayers";
 import { useTranslation } from "react-i18next";
 
 type PlayerSearchStatusProps = HTMLAttributes<HTMLDivElement> & {
@@ -50,6 +51,10 @@ export interface PlayerSearchBarV2Props {
   compact?: boolean;
   /** ☆登録済みプレイヤー。入力が空のときの候補として表示する。 */
   starredPlayers?: Player[];
+  /** ☆登録の基準値に対する変動（プレイヤーID → 変動）。 */
+  starredDeltaById?: ReadonlyMap<string, StarredDelta>;
+  /** ☆一覧が開いたときの通知（最新値取得の契機）。 */
+  onStarredListOpen?: () => void;
   isStarred?: (playerId: string) => boolean;
   onToggleStar?: (player: Player) => void;
   onChange: (nextValue: string) => void;
@@ -70,6 +75,8 @@ export const PlayerSearchBarV2 = ({
   errorMessage = null,
   compact = false,
   starredPlayers = [],
+  starredDeltaById,
+  onStarredListOpen,
   isStarred,
   onToggleStar,
   onChange,
@@ -223,6 +230,10 @@ export const PlayerSearchBarV2 = ({
       <Autocomplete
         options={displayOptions}
         openOnFocus={openOnFocus}
+        onOpen={() => {
+          // ☆一覧の表示が最新値取得の契機（検索候補の表示では取得しない）。
+          if (value.length === 0) onStarredListOpen?.();
+        }}
         // Two players can share a display name, so key the list by player id
         // rather than MUI's default label-based key.
         getOptionKey={(option) =>
@@ -252,6 +263,11 @@ export const PlayerSearchBarV2 = ({
               typeof option === "string" ? false : isStarred?.(option.id)
             }
             onToggleStar={onToggleStar}
+            delta={
+              typeof option === "string"
+                ? null
+                : (starredDeltaById?.get(option.id) ?? null)
+            }
           />
         )}
         loading={isSearching}

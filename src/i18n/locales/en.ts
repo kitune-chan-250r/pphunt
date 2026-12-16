@@ -26,6 +26,9 @@ const en = {
     failed: "Player search failed. Please try again.",
     star: "Add to starred players",
     unstar: "Remove from starred players",
+    starredPpDelta: "{{value}} PP",
+    starredDeltaTooltip:
+      "Since {{date}}: PP {{pp}} / Global rank {{rank}} / {{country}} rank {{countryRank}}",
   },
   country: {
     unknown: "Unknown",
