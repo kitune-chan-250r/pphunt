@@ -735,7 +735,22 @@ test("候補が0件のタブでは書き出しボタンが無効になる", asyn
 });
 
 test("同一譜面の複数難易度は1曲にまとめて書き出す", async ({ page }) => {
-  // 同じハッシュの別難易度（Expert+）を候補に混ぜる
+  // 同じハッシュの別難易度（Expert+）を候補に混ぜる。
+  // gameMode / rawDifficulty は ScoreSaber 実 API の表記（Solo 接頭辞・
+  // 内部識別子形式）を使い、書き出し時に PlaylistManager がゲーム内で
+  // ハイライトできる仕様表記（Standard / ExpertPlus）へ寄ることも検証する。
+  const expertMap = makeLeaderboard(
+    101,
+    PLAYED_HASH,
+    "Played Map",
+    PLAYED_BSID,
+  );
+  expertMap.difficulty = {
+    id: 101,
+    difficulty: 4,
+    rawDifficulty: "Expert",
+    gameMode: "SoloStandard",
+  };
   const expertPlusMap = makeLeaderboard(
     404,
     PLAYED_HASH,
@@ -745,15 +760,15 @@ test("同一譜面の複数難易度は1曲にまとめて書き出す", async (
   expertPlusMap.difficulty = {
     id: 404,
     difficulty: 5,
-    rawDifficulty: "ExpertPlus",
-    gameMode: "Standard",
+    rawDifficulty: "_ExpertPlus_SoloStandard",
+    gameMode: "SoloStandard",
   };
 
   await installApiMocks(page, {
     // 同じハッシュの Expert / ExpertPlus 両方にスコアを持つ対象プレイヤー
     targetScores: [
       {
-        leaderboard: playedMap,
+        leaderboard: expertMap,
         score: makeScore(targetPlayer, 900_000, 12),
       },
       {
@@ -763,7 +778,7 @@ test("同一譜面の複数難易度は1曲にまとめて書き出す", async (
     ],
     competitorScores: [
       {
-        leaderboard: playedMap,
+        leaderboard: expertMap,
         score: makeScore(competitor, 950_000, 14),
       },
       {
