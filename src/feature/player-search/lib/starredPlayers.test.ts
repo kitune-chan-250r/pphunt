@@ -3,7 +3,9 @@ import type { Player } from "../../scoresaber/types/PlayerSearchResult";
 import {
   MAX_STARRED_PLAYERS,
   STARRED_STORAGE_KEY,
+  applyLatestStarredPlayers,
   readStarredPlayers,
+  starredDelta,
   toggleStarredPlayer,
   type StarredStorage,
 } from "./starredPlayers";
@@ -123,5 +125,127 @@ describe("starredPlayers", () => {
     );
     expect(added).toBe(true);
     expect(players).toHaveLength(1);
+  });
+});
+
+describe("starredPlayers 変動表示（Issue #38）", () => {
+  const withStats = (
+    player: Player,
+    stats: Partial<Player["stats"]>,
+  ): Player => ({ ...player, stats: { ...player.stats, ...stats } });
+
+  it("登録時に基準スナップショットを記録する", () => {
+    const storage = new FakeStorage();
+    const player = withStats(makePlayer("p1", "Aoi Player"), {
+      rank: 100,
+      countryRank: 10,
+      totalPP: 12_000.5,
+    });
+    const now = new Date("2026-12-16T00:00:00.000Z");
+
+    const { players } = toggleStarredPlayer(storage, player, now);
+    expect(players[0].snapshot).toEqual({
+      baselineAt: "2026-12-16T00:00:00.000Z",
+      rank: 100,
+      countryRank: 10,
+      totalPP: 12_000.5,
+    });
+    expect(readStarredPlayers(storage)[0].snapshot).toEqual(
+      players[0].snapshot,
+    );
+  });
+
+  it("既存登録（スナップショットなし）は初回取得値を基準として記録する", () => {
+    const storage = new FakeStorage();
+    const legacy = withStats(makePlayer("p1", "Aoi Player"), {
+      rank: 100,
+      countryRank: 10,
+      totalPP: 12_000,
+    });
+    storage.setItem(STARRED_STORAGE_KEY, JSON.stringify([legacy]));
+
+    const latest = withStats(legacy, {
+      rank: 90,
+      countryRank: 9,
+      totalPP: 12_123,
+    });
+    const now = new Date("2026-12-16T00:00:00.000Z");
+    const next = applyLatestStarredPlayers(
+      storage,
+      new Map([[latest.id, latest]]),
+      now,
+    );
+
+    // 表示用情報は最新値になり、基準は初回取得値（変動は±0から始まる）。
+    expect(next[0].stats.rank).toBe(90);
+    expect(next[0].snapshot).toEqual({
+      baselineAt: "2026-12-16T00:00:00.000Z",
+      rank: 90,
+      countryRank: 9,
+      totalPP: 12_123,
+    });
+    expect(starredDelta(next[0], latest)).toEqual({
+      baselineAt: "2026-12-16T00:00:00.000Z",
+      ppDelta: 0,
+      rankDelta: 0,
+      countryRankDelta: 0,
+    });
+  });
+
+  it("最新値反映で既存の基準は動かさず、変動を計算できる", () => {
+    const storage = new FakeStorage();
+    const registered = withStats(makePlayer("p1", "Aoi Player"), {
+      rank: 100,
+      countryRank: 10,
+      totalPP: 12_000.4,
+    });
+    toggleStarredPlayer(
+      storage,
+      registered,
+      new Date("2026-12-01T00:00:00.000Z"),
+    );
+
+    const latest = withStats(registered, {
+      rank: 86,
+      countryRank: 12,
+      totalPP: 12_123.6,
+    });
+    const next = applyLatestStarredPlayers(
+      storage,
+      new Map([[latest.id, latest]]),
+      new Date("2026-12-16T00:00:00.000Z"),
+    );
+
+    expect(next[0].snapshot?.baselineAt).toBe("2026-12-01T00:00:00.000Z");
+    expect(starredDelta(next[0], latest)).toEqual({
+      baselineAt: "2026-12-01T00:00:00.000Z",
+      ppDelta: 123,
+      rankDelta: 14,
+      countryRankDelta: -2,
+    });
+  });
+
+  it("最新値が取れなかった登録はそのまま残り、変動は null", () => {
+    const storage = new FakeStorage();
+    const legacy = makePlayer("p1", "Aoi Player");
+    storage.setItem(STARRED_STORAGE_KEY, JSON.stringify([legacy]));
+
+    const next = applyLatestStarredPlayers(storage, new Map());
+    expect(next).toHaveLength(1);
+    expect(next[0].snapshot).toBeUndefined();
+    expect(starredDelta(next[0], legacy)).toBeNull();
+  });
+
+  it("壊れたスナップショットだけを落として登録は残す", () => {
+    const storage = new FakeStorage();
+    const entry = {
+      ...makePlayer("p1", "Aoi Player"),
+      snapshot: { baselineAt: 42, rank: "100" },
+    };
+    storage.setItem(STARRED_STORAGE_KEY, JSON.stringify([entry]));
+
+    const stored = readStarredPlayers(storage);
+    expect(stored).toHaveLength(1);
+    expect(stored[0].snapshot).toBeUndefined();
   });
 });

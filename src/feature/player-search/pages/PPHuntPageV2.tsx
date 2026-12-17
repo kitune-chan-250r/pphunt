@@ -16,6 +16,10 @@ import {
 import { motion, useReducedMotion } from "framer-motion";
 import { usePlayerSearch } from "../hooks/usePlayerSearch";
 import { useStarredPlayers } from "../hooks/useStarredPlayers";
+import {
+  starredDelta,
+  type StarredDelta,
+} from "../lib/starredPlayers";
 import { DarkModeIconV2, LightModeIconV2 } from "../components/PPHuntIconsV2";
 import { PlayerSearchBarV2 } from "../components/PlayerSearchBarV2";
 import { PPHuntWordmarkV2 } from "../components/PPHuntWordmarkV2";
@@ -78,7 +82,20 @@ export const PPHuntPageV2 = () => {
     setPlayerSearchString(player.name);
   };
 
-  const { starredPlayers, isStarred, toggleStar } = useStarredPlayers();
+  const { starredPlayers, latestById, isStarred, toggleStar, refreshStarred } =
+    useStarredPlayers();
+
+  // ☆一覧の変動表示（基準値に対する最新値の差分）。
+  const starredDeltaById = useMemo(() => {
+    const deltas = new Map<string, StarredDelta>();
+    for (const entry of starredPlayers) {
+      const latest = latestById.get(entry.id);
+      if (!latest) continue;
+      const delta = starredDelta(entry, latest);
+      if (delta) deltas.set(entry.id, delta);
+    }
+    return deltas;
+  }, [starredPlayers, latestById]);
 
   const handleToggleStar = (player: Player) => {
     const added = toggleStar(player);
@@ -220,6 +237,8 @@ export const PPHuntPageV2 = () => {
                 isSearching={isSearching}
                 errorMessage={searchError}
                 starredPlayers={starredPlayers}
+                starredDeltaById={starredDeltaById}
+                onStarredListOpen={refreshStarred}
                 isStarred={isStarred}
                 onToggleStar={handleToggleStar}
                 onChange={handlePlayerSearchStringChange}
@@ -265,6 +284,9 @@ export const PPHuntPageV2 = () => {
             zIndex: 1,
             display: "flex",
             justifyContent: "center",
+            flexWrap: "wrap",
+            columnGap: 3,
+            rowGap: 0.5,
             px: 2,
             py: 2,
             borderTop: `1px solid ${isDark ? designTokens.hairline.dark : designTokens.hairline.light}`,
@@ -277,6 +299,14 @@ export const PPHuntPageV2 = () => {
             variant="body2"
           >
             {t("page.guide")}
+          </Link>
+          <Link
+            href="/examples/"
+            underline="hover"
+            color="text.secondary"
+            variant="body2"
+          >
+            {t("page.examples")}
           </Link>
         </Box>
         <BuildVersionV2 />
