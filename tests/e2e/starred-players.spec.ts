@@ -280,13 +280,14 @@ test("☆一覧は最新順位と基準値からのPP変動を表示し、ツー
 
   // 最新値取得後、順位表示が更新され PP変動が出る。
   await expect(option).toContainText("#86");
-  await expect(option).toContainText("+123 PP");
+  await expect(option).toContainText("PP +123");
 
-  // マウスオーバーのツールチップ（title）に順位変動が出る。
-  const title = await option.getAttribute("title");
-  expect(title).toContain("PP +123");
-  expect(title).toContain("グローバル順位 ↑14");
-  expect(title).toContain("JP順位 ↓2");
+  // マウスオーバーの MUI Tooltip に順位変動が出る（日英共通表記）。
+  await option.hover();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toContainText("PP +123");
+  await expect(tooltip).toContainText("global ↑14");
+  await expect(tooltip).toContainText("country ↓2");
 });
 
 test("スナップショットなしの既存登録は初回取得値を基準として記録し±0を表示する", async ({
@@ -305,7 +306,7 @@ test("スナップショットなしの既存登録は初回取得値を基準�
 
   // 順位は最新値に更新され、変動は基準＝初回取得値のため ±0。
   await expect(option).toContainText("#86");
-  await expect(option).toContainText("±0 PP");
+  await expect(option).toContainText("PP ±0");
 
   // 基準スナップショットが保存されている。
   await expect
