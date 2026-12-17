@@ -223,3 +223,100 @@ test("☆一覧のプレイヤーを押すと検索結果から選んだ時と�
   await expect(profile).toBeVisible();
   await expect(profile).toContainText("#1");
 });
+
+/**
+ * ☆一覧の変動表示（Issue #38）。検索APIの応答を差し替え、最新値として
+ * rank 86 / 国別 12 / 合計PP 12,123 の Aoi Player を返す。
+ */
+async function installDeltaApiMocks(page: Page): Promise<void> {
+  const latestAoi: RankedPlayer = {
+    ...aoiPlayer,
+    stats: {
+      ...aoiPlayer.stats,
+      rank: 86,
+      countryRank: 12,
+      totalPP: 12_123,
+    },
+  };
+  await page.route("**/api/scoresaber/api/v2/**", async (route) => {
+    const url = new URL(route.request().url());
+    const pathname = url.pathname.replace(/^\/api\/scoresaber/, "");
+    if (pathname === "/api/v2/players" && url.searchParams.has("search")) {
+      return fulfillJson(route, makePaginatedResponse([latestAoi]));
+    }
+    return fulfillJson(
+      route,
+      { error: `Unexpected API request: ${pathname}` },
+      500,
+    );
+  });
+}
+
+const seedStarred = async (page: Page, entry: unknown) => {
+  await page.addInitScript((value) => {
+    window.localStorage.setItem("pphunt-starred-players", value);
+  }, JSON.stringify([entry]));
+};
+
+test("☆一覧は最新順位と基準値からのPP変動を表示し、ツールチップに順位変動が出る", async ({
+  page,
+}) => {
+  await installDeltaApiMocks(page);
+  // 基準値（rank 100 / 国別 10 / 12,000 PP）付きで登録済みの状態。
+  await seedStarred(page, {
+    ...aoiPlayer,
+    stats: { ...aoiPlayer.stats, rank: 100, countryRank: 10, totalPP: 12_000 },
+    snapshot: {
+      baselineAt: "2026-12-01T00:00:00.000Z",
+      rank: 100,
+      countryRank: 10,
+      totalPP: 12_000,
+    },
+  });
+
+  await page.goto("/");
+  const option = page.getByRole("option", { name: /Aoi Player/ });
+  await expect(option).toBeVisible();
+
+  // 最新値取得後、順位表示が更新され PP変動が出る。
+  await expect(option).toContainText("#86");
+  await expect(option).toContainText("PP +123");
+
+  // マウスオーバーの MUI Tooltip に順位変動が出る（日英共通表記）。
+  await option.hover();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toContainText("PP +123");
+  await expect(tooltip).toContainText("global ↑14");
+  await expect(tooltip).toContainText("country ↓2");
+});
+
+test("スナップショットなしの既存登録は初回取得値を基準として記録し±0を表示する", async ({
+  page,
+}) => {
+  await installDeltaApiMocks(page);
+  // スナップショット導入前の登録（基準なし、登録時点の順位は古い）。
+  await seedStarred(page, {
+    ...aoiPlayer,
+    stats: { ...aoiPlayer.stats, rank: 100, countryRank: 10, totalPP: 12_000 },
+  });
+
+  await page.goto("/");
+  const option = page.getByRole("option", { name: /Aoi Player/ });
+  await expect(option).toBeVisible();
+
+  // 順位は最新値に更新され、変動は基準＝初回取得値のため ±0。
+  await expect(option).toContainText("#86");
+  await expect(option).toContainText("PP ±0");
+
+  // 基準スナップショットが保存されている。
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const entries = JSON.parse(
+          window.localStorage.getItem("pphunt-starred-players") ?? "[]",
+        ) as { snapshot?: { rank: number; totalPP: number } }[];
+        return entries[0]?.snapshot;
+      }),
+    )
+    .toMatchObject({ rank: 86, totalPP: 12_123 });
+});
