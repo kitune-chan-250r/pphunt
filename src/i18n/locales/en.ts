@@ -15,6 +15,17 @@ const en = {
     title: "PPHunt | Recommended ScoreSaber maps for earning PP (Beat Saber)",
     guide: "PP Guide: How ScoreSaber PP works and how to gain it efficiently",
     examples: "Analysis examples by rank band",
+    replayAnalysis: "PPHunt Replay Analysis",
+  },
+  replay: {
+    title: "PPHunt Replay Analysis",
+    description:
+      "Compare how two players swing their sabers, based on their replays. Currently under development.",
+    backToTop: "Back to the top page",
+  },
+  notFound: {
+    title: "Page not found",
+    backToTop: "Back to the top page",
   },
   search: {
     placeholder: "Enter a player name to search",

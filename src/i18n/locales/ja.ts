@@ -13,6 +13,17 @@ const ja = {
     title: "PPHunt | ScoreSaber PP稼ぎ向けおすすめ譜面ツール（Beat Saber）",
     guide: "PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方",
     examples: "順位帯別の分析事例",
+    replayAnalysis: "PPHunt Replay Analysis",
+  },
+  replay: {
+    title: "PPHunt Replay Analysis",
+    description:
+      "2人のプレイヤーのリプレイからセイバーの振り方を比較するページです。現在開発中です。",
+    backToTop: "トップページへ戻る",
+  },
+  notFound: {
+    title: "ページが見つかりません",
+    backToTop: "トップページへ戻る",
   },
   search: {
     placeholder: "検索するプレイヤー名を入力",
