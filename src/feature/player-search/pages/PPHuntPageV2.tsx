@@ -25,6 +25,7 @@ import { PlayerSearchBarV2 } from "../components/PlayerSearchBarV2";
 import { PPHuntWordmarkV2 } from "../components/PPHuntWordmarkV2";
 import { BuildVersionV2 } from "../components/BuildVersionV2";
 import { AsciiBackdrop } from "../../../common/ascii/AsciiBackdrop";
+import { Link as RouterLink } from "react-router";
 import { createPPHuntThemeV2, designTokens } from "../components/pphuntThemeV2";
 import type { Player } from "../../scoresaber/types/PlayerSearchResult";
 import { MapRecommend } from "../../map-recommend/components/MapRecommend";
@@ -307,6 +308,15 @@ export const PPHuntPageV2 = () => {
             variant="body2"
           >
             {t("page.examples")}
+          </Link>
+          <Link
+            component={RouterLink}
+            to="/replay"
+            underline="hover"
+            color="text.secondary"
+            variant="body2"
+          >
+            {t("page.replayAnalysis")}
           </Link>
         </Box>
         <BuildVersionV2 />
