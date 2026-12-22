@@ -76,7 +76,7 @@ test.describe("存在しないパスへのアクセス（Cloudflare Pages 相当
   });
 
   test("通常のパスは従来どおり 200 で返る", async ({ request }) => {
-    for (const path of ["/", "/guide/"]) {
+    for (const path of ["/", "/guide/", "/replay"]) {
       const response = await request.get(path);
       expect(response.status(), `${path} は 200 で返ること`).toBe(200);
     }
