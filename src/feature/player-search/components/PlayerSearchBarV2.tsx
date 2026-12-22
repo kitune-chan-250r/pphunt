@@ -61,6 +61,11 @@ export interface PlayerSearchBarV2Props {
   onClear: () => void;
   onSubmit: () => void;
   onPlayerSelect?: (player: Player) => void;
+  /** 既定 true。1 画面に複数置く場合は後続側で false にする。 */
+  autoFocus?: boolean;
+  /** 既定はトップページ用の検索プレースホルダ。 */
+  placeholder?: string;
+  ariaLabel?: string;
 }
 
 /**
@@ -83,6 +88,9 @@ export const PlayerSearchBarV2 = ({
   onClear,
   onSubmit,
   onPlayerSelect,
+  autoFocus = true,
+  placeholder,
+  ariaLabel,
 }: PlayerSearchBarV2Props) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -145,14 +153,14 @@ export const PlayerSearchBarV2 = ({
         {...params}
         fullWidth
         variant="outlined"
-        placeholder={t("search.placeholder")}
+        placeholder={placeholder ?? t("search.placeholder")}
         inputRef={inputRef}
-        autoFocus
+        autoFocus={autoFocus}
         slotProps={{
           ...params.slotProps,
           htmlInput: {
             ...params.slotProps.htmlInput,
-            "aria-label": t("search.label"),
+            "aria-label": ariaLabel ?? t("search.label"),
             autoComplete: "off",
           },
           input: {
@@ -217,7 +225,7 @@ export const PlayerSearchBarV2 = ({
         }}
       />
     ),
-    [compact, handleClearClick, isDark, t, value],
+    [ariaLabel, autoFocus, compact, handleClearClick, isDark, placeholder, t, value],
   );
 
   return (
