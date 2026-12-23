@@ -105,7 +105,7 @@ const en = {
       viewFront: "Front",
       viewSide: "Side",
       sideNote:
-        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap.",
+        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap. The vertical bars on the left show how high and low each saber tip has swung within the selected range up to the current playback time (top = max, bottom = min, tick = median, head-relative, in metres), in the order A-left / A-right / B-left / B-right.",
       legend: "Legend",
       legendA: "A (solid)",
       legendB: "B (translucent, dashed)",
@@ -118,7 +118,11 @@ const en = {
       legendLeft: "Left hand",
       legendRight: "Right hand",
       canvasLabel: "Front view of both players' sabers",
-      canvasLabelSide: "Side view of both players' sabers (right is forward)",
+      canvasLabelSide:
+        "Side view of both players' sabers (right is forward). The vertical bars on the left show each saber tip's vertical swing range within the selected range up to the current playback time (max, median, min)",
+      swingRangeTitle: "Swing range",
+      swingRangeLeft: "L",
+      swingRangeRight: "R",
       seekbarLabel: "Playback position and selected range",
       timelineNote:
         "Bars = A's note density, thick line = B's (bombs excluded); red marks on top = A's misses/bad cuts, bottom = B's. Click to seek, drag the end handles to select a range. Keyboard: ←/→ to seek (Shift = 5 s), Alt+←/→ adjusts range start, Ctrl+←/→ adjusts range end.",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { Pose, Quaternion, Vector3 } from "../lib/datReplay";
@@ -7,7 +7,16 @@ import {
   rotateVector,
   saberTipPosition,
   type ResampledFrame,
+  type TimeRange,
 } from "../lib/replayAnalysis";
+import {
+  computeSwingRange,
+  formatSwingMeters,
+  shouldShowMedianLabel,
+  swingPanelLayout,
+  type SwingHand,
+  type SwingRangeStats,
+} from "../lib/swingRange";
 import {
   projectPoint,
   VIEW_BOUNDS,
@@ -21,6 +30,11 @@ export interface SaberCanvasProps {
   time: number;
   /** 視点（正面/横）。既定は正面。 */
   view?: SaberView;
+  /**
+   * 選択区間。横視点の上下振り幅バーは、この区間のうち再生時点までに
+   * 経過した部分を集計する。未指定ならバーは描かない。
+   */
+  range?: TimeRange;
   ariaLabel: string;
 }
 
@@ -116,6 +130,7 @@ export const SaberCanvas = ({
   framesB,
   time,
   view = "front",
+  range,
   ariaLabel,
 }: SaberCanvasProps) => {
   const { t } = useTranslation();
@@ -129,6 +144,30 @@ export const SaberCanvas = ({
   });
   const noDataA = !hasDataAt(framesA, time);
   const noDataB = !hasDataAt(framesB, time);
+
+  // 横視点の上下振り幅バー（A左/A右/B左/B右）。
+  // 再生中の毎フレーム再集計を避けるため、再生時点は 0.1 秒単位に丸める
+  const swingBucket = Math.floor(time * 10) / 10;
+  const swingBars = useMemo(() => {
+    if (view !== "side" || !range) return null;
+    // 丸めた時点が区間開始より前になる場合は実際の再生時点を使う
+    // （区間開始直後にサンプルなし表示にならないように）
+    const endTime =
+      swingBucket < range.start ? Math.min(time, range.end) : swingBucket;
+    const statsFor = (
+      frames: ResampledFrame[],
+      hand: SwingHand,
+    ): SwingRangeStats | null =>
+      computeSwingRange(frames, hand, range, endTime);
+    return [
+      { player: "A" as const, hand: "left" as const, stats: statsFor(framesA, "left") },
+      { player: "A" as const, hand: "right" as const, stats: statsFor(framesA, "right") },
+      { player: "B" as const, hand: "left" as const, stats: statsFor(framesB, "left") },
+      { player: "B" as const, hand: "right" as const, stats: statsFor(framesB, "right") },
+    ];
+    // time は swingBucket（0.1秒単位）経由でのみ追随させる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, range, framesA, framesB, swingBucket]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -353,6 +392,104 @@ export const SaberCanvas = ({
       drawSaber(framesA, "left", 1, false);
       drawSaber(framesA, "right", 1, false);
 
+      // 横視点のみ: 上下振り幅バー（選択区間の再生時点まで、先端高さの
+      // 最大〜最小をバー、中央値を横線で示す。A左/A右/B左/B右の4本）。
+      // 後方（画面左）はセイバー描画が薄いため左端に半透明パネルで置く
+      // パネル幅は画面幅に応じて縮小する（モバイルでは数値も省略）
+      const panelLayout = swingBars ? swingPanelLayout(width) : null;
+      if (swingBars && panelLayout) {
+        const panelX = 6;
+        const panelWidth = panelLayout.panelWidth;
+        ctx.globalAlpha = 0.78;
+        ctx.fillStyle = theme.palette.background.paper;
+        ctx.fillRect(panelX, 6, panelWidth, height - 12);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = theme.palette.divider;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(panelX, 6, panelWidth, height - 12);
+        ctx.fillStyle = theme.palette.text.secondary;
+        ctx.font = "600 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          t("replay.compare.swingRangeTitle"),
+          panelX + panelWidth / 2,
+          22,
+        );
+        const barCenters = panelLayout.barCenterOffsets.map(
+          (offset) => panelX + offset,
+        );
+        const barWidth = 10;
+        swingBars.forEach((bar, index) => {
+          const centerX = barCenters[index];
+          const color = bar.hand === "left" ? colors.left : colors.right;
+          const alpha = bar.player === "A" ? 1 : 0.55;
+          // 下部のラベル（A左 など）
+          ctx.fillStyle = theme.palette.text.secondary;
+          ctx.font = "600 10px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(
+            `${bar.player}${bar.hand === "left" ? t("replay.compare.swingRangeLeft") : t("replay.compare.swingRangeRight")}`,
+            centerX,
+            height - 12,
+          );
+          if (!bar.stats) return;
+          const { max, median, min } = bar.stats;
+          const topY = toScreenUV(0, max).y;
+          const bottomY = toScreenUV(0, min).y;
+          const medianY = toScreenUV(0, median).y;
+          // 最大〜最小のバー本体（Bは半透明＋破線の輪郭）
+          ctx.globalAlpha = alpha * 0.35;
+          ctx.fillStyle = color;
+          ctx.fillRect(
+            centerX - barWidth / 2,
+            topY,
+            barWidth,
+            Math.max(2, bottomY - topY),
+          );
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash(bar.player === "B" ? [4, 3] : []);
+          ctx.strokeRect(
+            centerX - barWidth / 2,
+            topY,
+            barWidth,
+            Math.max(2, bottomY - topY),
+          );
+          ctx.setLineDash([]);
+          // 中央値の目印線
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(centerX - barWidth / 2 - 4, medianY);
+          ctx.lineTo(centerX + barWidth / 2 + 4, medianY);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          // 数値（m、頭基準）: 最大はバー上、最小はバー下、中央値は目印線の脇。
+          // 狭い画面では省略し、振り幅が小さく重なる場合は中央値のみ省略する
+          if (!panelLayout.showValues) return;
+          ctx.fillStyle = theme.palette.text.primary;
+          ctx.font = "9px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(formatSwingMeters(max), centerX, topY - 4);
+          ctx.fillText(formatSwingMeters(min), centerX, bottomY + 11);
+          if (!shouldShowMedianLabel(topY, medianY, bottomY)) return;
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = theme.palette.background.paper;
+          const medianText = formatSwingMeters(median);
+          const medianWidth = ctx.measureText(medianText).width;
+          ctx.fillRect(
+            centerX - medianWidth / 2 - 1,
+            medianY - 10,
+            medianWidth + 2,
+            11,
+          );
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = theme.palette.text.primary;
+          ctx.fillText(medianText, centerX, medianY - 1);
+        });
+        ctx.textAlign = "left";
+      }
+
       // フレーム範囲外は凍結表示せず「データなし」を明示する
       const noDataCandidates: Array<string | null> = [
         noDataA ? t("replay.compare.noDataA") : null,
@@ -363,24 +500,38 @@ export const SaberCanvas = ({
       );
       if (noDataLabels.length > 0) {
         ctx.font = "600 13px sans-serif";
+        // 上下振り幅バー（横視点）のパネルと重ならないよう右にずらす
+        const labelX = panelLayout ? panelLayout.panelWidth + 14 : 6;
         noDataLabels.forEach((label, index) => {
           const y = 22 + index * 20;
           const textWidth = ctx.measureText(label).width;
           ctx.globalAlpha = 0.85;
           ctx.fillStyle = theme.palette.background.paper;
-          ctx.fillRect(6, y - 14, textWidth + 12, 19);
+          ctx.fillRect(labelX, y - 14, textWidth + 12, 19);
           ctx.globalAlpha = 1;
           ctx.strokeStyle = theme.palette.divider;
           ctx.lineWidth = 1;
-          ctx.strokeRect(6, y - 14, textWidth + 12, 19);
+          ctx.strokeRect(labelX, y - 14, textWidth + 12, 19);
           ctx.fillStyle = theme.palette.text.secondary;
-          ctx.fillText(label, 12, y);
+          ctx.fillText(label, labelX + 6, y);
         });
       }
     };
 
     draw();
-  }, [framesA, framesB, time, view, isDark, theme, size, noDataA, noDataB, t]);
+  }, [
+    framesA,
+    framesB,
+    time,
+    view,
+    swingBars,
+    isDark,
+    theme,
+    size,
+    noDataA,
+    noDataB,
+    t,
+  ]);
 
   return (
     <Box
@@ -399,6 +550,17 @@ export const SaberCanvas = ({
         aria-label={ariaLabel}
         data-testid="saber-canvas"
         data-view={view}
+        data-swing-bars={
+          swingBars
+            ? swingBars
+                .map((bar) =>
+                  bar.stats
+                    ? `${bar.player}${bar.hand === "left" ? "L" : "R"}:${bar.stats.max.toFixed(2)}/${bar.stats.median.toFixed(2)}/${bar.stats.min.toFixed(2)}`
+                    : `${bar.player}${bar.hand === "left" ? "L" : "R"}:none`,
+                )
+                .join(" ")
+            : ""
+        }
         data-no-data={`${noDataA ? "A" : ""}${noDataB ? "B" : ""}`}
         style={{ display: "block", width: "100%", height: "100%" }}
       />
