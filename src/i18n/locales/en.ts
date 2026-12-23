@@ -106,9 +106,15 @@ const en = {
       viewSide: "Side",
       guideModeLabel: "Guide lines",
       guideRange: "Max / min",
-      guideMedian: "Median",
+      guideMedian: "Up/down median",
+      pivotTitle: "Rotation pivot (estimated) and hand position (head-relative)",
+      pivotLabel: "pivot",
+      handLabel: "hand",
+      pivotNone: "not estimable",
+      pivotNote:
+        "The pivot is the instantaneous center of rotation estimated from hand position and blade rotation over the last 0.5 s, shown as a faint circle. Coordinates are head-relative: x = right, y = up, z = forward (m). The pivot x is not estimated; it reuses the current hand position x (the side-plane estimate does not determine a center along x). Because the coordinates are head-relative, they are also affected by translation of the head itself. It is hidden before the first note in the range is hit and while rotation is small.",
       sideNote:
-        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap. The straight lines are guides showing the highest angle each saber has swung up to and the lowest angle it has swung down to within the selected range up to the current playback time, with the angle at the end of each line (0° = horizontal forward, positive = upward, +90° = straight up, -90° = straight down). Switching to Median makes the median line primary, with max/min shown faintly. Left hand = red, right hand = blue; A = solid, B = translucent dashed.",
+        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap. The straight lines are guides that appear after the first note in the selected range is hit, showing the highest angle each saber has swung up to and the lowest angle it has swung down to from that first note up to the current playback time, with the angle at the end of each line (0° = horizontal forward, positive = upward, +90° = straight up, -90° = straight down). Switching to Up/down median changes the guides to the median swing-up angle and the median swing-down angle (medians of evenly spaced angle samples, so they are weighted by the time spent at each angle; a brief large swing affects them less than it affects the max/min). Left hand = red, right hand = blue; A = solid, B = translucent dashed.",
       legend: "Legend",
       legendA: "A (solid)",
       legendB: "B (translucent, dashed)",
@@ -122,7 +128,7 @@ const en = {
       legendRight: "Right hand",
       canvasLabel: "Front view of both players' sabers",
       canvasLabelSide:
-        "Side view of both players' sabers (right is forward). The straight lines guide the highest and lowest swing angles within the selected range up to the current playback time, with angles at their ends",
+        "Side view of both players' sabers (right is forward). The straight lines guide the highest and lowest swing angles, or the median swing-up and swing-down angles, within the selected range up to the current playback time, with angles at their ends",
       seekbarLabel: "Playback position and selected range",
       timelineNote:
         "Bars = A's note density, thick line = B's (bombs excluded); red marks on top = A's misses/bad cuts, bottom = B's. Click to seek, drag the end handles to select a range. Keyboard: ←/→ to seek (Shift = 5 s), Alt+←/→ adjusts range start, Ctrl+←/→ adjusts range end.",
