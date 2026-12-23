@@ -256,6 +256,7 @@ export const ComparisonView = ({
         framesB={framesB}
         time={time}
         view={view}
+        range={range}
         ariaLabel={
           view === "front"
             ? t("replay.compare.canvasLabel")
