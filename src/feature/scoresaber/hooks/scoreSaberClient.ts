@@ -29,6 +29,8 @@ const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MINIMUM_REQUEST_INTERVAL_MS = 300;
 const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000;
+/** Upper bound on cached responses (LRU eviction beyond this). */
+const MAX_CACHE_ENTRIES = 512;
 
 interface RequestLimiter {
   run<T>(task: () => Promise<T>): Promise<T>;
@@ -139,10 +141,14 @@ export const createScoreSaberClient = (
   });
 
   const limit = createLimiter(concurrency);
-  const cache = new Map<string, unknown>();
+  // Cache holds the in-flight promise itself, so concurrent requests for
+  // the same URL share one network request (and one rate-limit slot).
+  // Failed requests are evicted so a later call can retry. Bounded LRU:
+  // Map iteration order is insertion order, refreshed on hit.
+  const cache = new Map<string, Promise<unknown>>();
   const caching = options.useCache ?? true;
 
-  const get = async <T>(
+  const get = <T>(
     path: string,
     params: Record<string, string | number | boolean> = {},
   ): Promise<T> => {
@@ -153,8 +159,14 @@ export const createScoreSaberClient = (
     // Support paths that already carry a query string.
     const url = search.size > 0 ? `${path}?${search.toString()}` : path;
 
-    if (caching && cache.has(url)) {
-      return cache.get(url) as T;
+    if (caching) {
+      const cached = cache.get(url);
+      if (cached) {
+        // Refresh LRU position.
+        cache.delete(url);
+        cache.set(url, cached);
+        return cached as Promise<T>;
+      }
     }
 
     const requestOnce = async (): Promise<unknown> => {
@@ -171,18 +183,31 @@ export const createScoreSaberClient = (
       }
     };
 
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        const data = await limit.run(requestOnce);
-        if (caching) cache.set(url, data);
-        return data as T;
-      } catch (error) {
-        if (attempt >= maxRetries || !isRetryable(error)) {
-          throw error;
+    const request = (async (): Promise<unknown> => {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await limit.run(requestOnce);
+        } catch (error) {
+          if (attempt >= maxRetries || !isRetryable(error)) {
+            throw error;
+          }
+          await wait(retryDelayMs(error, attempt + 1));
         }
-        await wait(retryDelayMs(error, attempt + 1));
       }
+    })();
+
+    if (caching) {
+      cache.set(url, request);
+      while (cache.size > MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest === undefined) break;
+        cache.delete(oldest);
+      }
+      request.catch(() => {
+        if (cache.get(url) === request) cache.delete(url);
+      });
     }
+    return request as Promise<T>;
   };
 
   return {
@@ -190,6 +215,14 @@ export const createScoreSaberClient = (
     clearCache: () => cache.clear(),
   };
 };
+
+/**
+ * App-wide shared client. All features should use this instance so the
+ * response cache, in-flight sharing, and rate-limit pacing are shared
+ * (the proxy's ScoreSaber rate limit is shared across the whole app).
+ */
+export const sharedScoreSaberClient: ScoreSaberClient =
+  createScoreSaberClient();
 
 /** True when a request failed with 404, i.e. the player has no score there. */
 export const isNotFound = (error: unknown): boolean =>

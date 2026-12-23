@@ -1,0 +1,380 @@
+import { useEffect, useRef, useState } from "react";
+import { Box, useTheme } from "@mui/material";
+import { useTranslation } from "react-i18next";
+import type { Pose, Quaternion, Vector3 } from "../lib/datReplay";
+import { SABER_COLORS } from "./saberColors";
+import {
+  rotateVector,
+  saberTipPosition,
+  type ResampledFrame,
+} from "../lib/replayAnalysis";
+
+export interface SaberCanvasProps {
+  framesA: ResampledFrame[];
+  framesB: ResampledFrame[];
+  /** 表示時刻（秒）。 */
+  time: number;
+  ariaLabel: string;
+}
+
+/** 描画範囲（頭基準相対座標、メートル）。x: 左右、y: 上下。 */
+const VIEW = { xMin: -1.85, xMax: 1.85, yMin: -1.5, yMax: 1.5 };
+/** 軌跡残像の長さ（秒）。 */
+const TRAIL_SECONDS = 0.4;
+const TRAIL_STEP_SECONDS = 0.02;
+/**
+ * ノートレーン中心の目安（間隔 0.6m、中心 ±0.3m / ±0.9m）。
+ * 頭 x=0 前提の固定線で、実際の頭の左右移動は反映されない。
+ */
+const LANE_CENTERS_X = [-0.9, -0.3, 0.3, 0.9] as const;
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+const lerpVector = (a: Vector3, b: Vector3, t: number): Vector3 => ({
+  x: lerp(a.x, b.x, t),
+  y: lerp(a.y, b.y, t),
+  z: lerp(a.z, b.z, t),
+});
+
+/** 回転の正規化 lerp（nlerp）。スロー再生でも滑らかに補間する。 */
+const nlerpQuaternion = (a: Quaternion, b: Quaternion, t: number): Quaternion => {
+  const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+  const sign = dot < 0 ? -1 : 1;
+  const q = {
+    x: lerp(a.x, sign * b.x, t),
+    y: lerp(a.y, sign * b.y, t),
+    z: lerp(a.z, sign * b.z, t),
+    w: lerp(a.w, sign * b.w, t),
+  };
+  const length = Math.hypot(q.x, q.y, q.z, q.w) || 1;
+  return { x: q.x / length, y: q.y / length, z: q.z / length, w: q.w / length };
+};
+
+const lerpPose = (a: Pose, b: Pose, t: number): Pose => ({
+  position: lerpVector(a.position, b.position, t),
+  rotation: nlerpQuaternion(a.rotation, b.rotation, t),
+});
+
+/**
+ * 時刻のフレームを前後フレームの補間（位置 lerp＋回転 nlerp）で作る。
+ * フレーム範囲外では最終姿勢で凍結表示せず null を返す
+ * （呼び出し側で「データなし」を表示する）。
+ */
+const frameAt = (
+  frames: readonly ResampledFrame[],
+  time: number,
+): ResampledFrame | null => {
+  if (frames.length === 0) return null;
+  const first = frames[0];
+  const last = frames[frames.length - 1];
+  if (time < first.time || time > last.time) return null;
+  if (frames.length === 1 || time === last.time) return last;
+  let low = 0;
+  let high = frames.length - 1;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (frames[mid].time <= time) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  const a = frames[low];
+  const b = frames[high];
+  const span = b.time - a.time;
+  if (span <= 0) return a;
+  const t = (time - a.time) / span;
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  return {
+    time,
+    head: lerpPose(a.head, b.head, t),
+    leftHand: lerpPose(a.leftHand, b.leftHand, t),
+    rightHand: lerpPose(a.rightHand, b.rightHand, t),
+  };
+};
+
+const hasDataAt = (frames: readonly ResampledFrame[], time: number): boolean =>
+  frames.length > 0 &&
+  time >= frames[0].time &&
+  time <= frames[frames.length - 1].time;
+
+/**
+ * 正面図: 頭基準相対座標で両者のセイバー（柄＋刃）と先端軌跡の残像を
+ * 重ね描きする。左右はプレイヤー視点（ヘッドセットで見る向き）に合わせ、
+ * 左手=赤・右手=青、A=実線・B=半透明＋破線。
+ * フレーム範囲外のプレイヤーは描かず、「データなし」を表示する。
+ */
+export const SaberCanvas = ({
+  framesA,
+  framesB,
+  time,
+  ariaLabel,
+}: SaberCanvasProps) => {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const isDark = theme.palette.mode === "dark";
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const noDataA = !hasDataAt(framesA, time);
+  const noDataB = !hasDataAt(framesB, time);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      setSize((current) =>
+        current.width === entry.contentRect.width &&
+        current.height === entry.contentRect.height
+          ? current
+          : {
+              width: entry.contentRect.width,
+              height: entry.contentRect.height,
+            },
+      );
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const draw = () => {
+      const { width, height } = size;
+      if (width === 0 || height === 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      // canvas サイズ設定はビットマップのクリアを伴うため変化時のみ行う
+      const targetWidth = Math.round(width * dpr);
+      const targetHeight = Math.round(height * dpr);
+      if (canvas.width !== targetWidth) canvas.width = targetWidth;
+      if (canvas.height !== targetHeight) canvas.height = targetHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const scale = Math.min(
+        width / (VIEW.xMax - VIEW.xMin),
+        height / (VIEW.yMax - VIEW.yMin),
+      );
+      const originX = width / 2 - ((VIEW.xMin + VIEW.xMax) / 2) * scale;
+      const originY = height / 2 + ((VIEW.yMin + VIEW.yMax) / 2) * scale;
+      const toScreen = (v: Vector3): { x: number; y: number } => ({
+        x: originX + v.x * scale,
+        y: originY - v.y * scale,
+      });
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = theme.palette.background.paper;
+      ctx.fillRect(0, 0, width, height);
+
+      // 0.5m グリッドと中心軸
+      ctx.lineWidth = 1;
+      for (let gx = Math.ceil(VIEW.xMin * 2) / 2; gx <= VIEW.xMax; gx += 0.5) {
+        const { x } = toScreen({ x: gx, y: 0, z: 0 });
+        ctx.strokeStyle =
+          gx === 0 ? theme.palette.text.secondary : theme.palette.divider;
+        ctx.globalAlpha = gx === 0 ? 0.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let gy = Math.ceil(VIEW.yMin * 2) / 2; gy <= VIEW.yMax; gy += 0.5) {
+        const { y } = toScreen({ x: 0, y: gy, z: 0 });
+        ctx.strokeStyle =
+          gy === 0 ? theme.palette.text.secondary : theme.palette.divider;
+        ctx.globalAlpha = gy === 0 ? 0.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // ノートレーン中心の目安（間隔 0.6m、頭 x=0 前提の固定線）
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = theme.palette.text.secondary;
+      ctx.globalAlpha = 0.4;
+      for (const laneX of LANE_CENTERS_X) {
+        const { x } = toScreen({ x: laneX, y: 0, z: 0 });
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      // 頭（原点に固定）
+      const headCenter = toScreen({ x: 0, y: 0, z: 0 });
+      ctx.strokeStyle = theme.palette.text.secondary;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(headCenter.x, headCenter.y, 0.11 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = theme.palette.text.secondary;
+      ctx.beginPath();
+      ctx.arc(headCenter.x, headCenter.y, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      const colors = isDark ? SABER_COLORS.dark : SABER_COLORS.light;
+
+      const drawSaber = (
+        frames: readonly ResampledFrame[],
+        hand: "left" | "right",
+        alpha: number,
+        dashed: boolean,
+      ) => {
+        const color = hand === "left" ? colors.left : colors.right;
+        const poseOf = (frame: ResampledFrame): Pose =>
+          hand === "left" ? frame.leftHand : frame.rightHand;
+
+        // 先端軌跡の残像（古いほど薄く、alpha は二乗カーブ）。
+        // フレーム範囲外の時刻は描かない
+        const trail: Array<{ x: number; y: number }> = [];
+        for (
+          let back = TRAIL_SECONDS;
+          back >= 0;
+          back -= TRAIL_STEP_SECONDS
+        ) {
+          const frame = frameAt(frames, time - back);
+          if (!frame) continue;
+          trail.push(toScreen(saberTipPosition(poseOf(frame))));
+        }
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.setLineDash(dashed ? [6, 5] : []);
+        for (let i = 1; i < trail.length; i += 1) {
+          const ratio = i / trail.length;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = alpha * ratio * ratio * 0.6;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+          ctx.lineTo(trail[i].x, trail[i].y);
+          ctx.stroke();
+        }
+
+        const frame = frameAt(frames, time);
+        if (!frame) {
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          return;
+        }
+        const pose = poseOf(frame);
+        const direction = rotateVector(pose.rotation, { x: 0, y: 0, z: 1 });
+        const handPoint = toScreen(pose.position);
+        const tipPoint = toScreen(saberTipPosition(pose));
+        const gripEnd = toScreen({
+          x: pose.position.x - direction.x * 0.14,
+          y: pose.position.y - direction.y * 0.14,
+          z: pose.position.z - direction.z * 0.14,
+        });
+
+        // 柄
+        ctx.strokeStyle = theme.palette.text.primary;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(gripEnd.x, gripEnd.y);
+        ctx.lineTo(handPoint.x, handPoint.y);
+        ctx.stroke();
+
+        // 刃
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(handPoint.x, handPoint.y);
+        ctx.lineTo(tipPoint.x, tipPoint.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 手位置
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(handPoint.x, handPoint.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 先端が描画範囲外なら、端にインジケータを出して見失わないようにする
+        if (
+          tipPoint.x < 0 ||
+          tipPoint.x > width ||
+          tipPoint.y < 0 ||
+          tipPoint.y > height
+        ) {
+          const edgeX = Math.min(Math.max(tipPoint.x, 8), width - 8);
+          const edgeY = Math.min(Math.max(tipPoint.y, 8), height - 8);
+          ctx.beginPath();
+          ctx.arc(edgeX, edgeY, 5, 0, Math.PI * 2);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      };
+
+      // B（半透明＋破線）を先に、A（実線）を上に描く
+      drawSaber(framesB, "left", 0.5, true);
+      drawSaber(framesB, "right", 0.5, true);
+      drawSaber(framesA, "left", 1, false);
+      drawSaber(framesA, "right", 1, false);
+
+      // フレーム範囲外は凍結表示せず「データなし」を明示する
+      const noDataCandidates: Array<string | null> = [
+        noDataA ? t("replay.compare.noDataA") : null,
+        noDataB ? t("replay.compare.noDataB") : null,
+      ];
+      const noDataLabels = noDataCandidates.filter(
+        (label): label is string => label !== null,
+      );
+      if (noDataLabels.length > 0) {
+        ctx.font = "600 13px sans-serif";
+        noDataLabels.forEach((label, index) => {
+          const y = 22 + index * 20;
+          const textWidth = ctx.measureText(label).width;
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = theme.palette.background.paper;
+          ctx.fillRect(6, y - 14, textWidth + 12, 19);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = theme.palette.divider;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(6, y - 14, textWidth + 12, 19);
+          ctx.fillStyle = theme.palette.text.secondary;
+          ctx.fillText(label, 12, y);
+        });
+      }
+    };
+
+    draw();
+  }, [framesA, framesB, time, isDark, theme, size, noDataA, noDataB, t]);
+
+  return (
+    <Box
+      ref={containerRef}
+      sx={{
+        width: "100%",
+        aspectRatio: "4 / 3",
+        maxHeight: 520,
+        border: `1px solid ${theme.palette.divider}`,
+        bgcolor: "background.paper",
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label={ariaLabel}
+        data-testid="saber-canvas"
+        data-no-data={`${noDataA ? "A" : ""}${noDataB ? "B" : ""}`}
+        style={{ display: "block", width: "100%", height: "100%" }}
+      />
+    </Box>
+  );
+};
