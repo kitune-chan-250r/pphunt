@@ -651,6 +651,30 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       .toBeGreaterThanOrEqual(2);
     await expect(page.getByTestId("saber-canvas")).toBeVisible();
     await expect(page.getByTestId("timeline-seekbar")).toBeVisible();
+    // 視点切替: 既定は正面、横に切り替えると見出し・注記・描画が変わる
+    const canvas = page.getByTestId("saber-canvas");
+    await expect(canvas).toHaveAttribute("data-view", "front");
+    await expect(comparison).toContainText("正面図（左右はプレイヤー視点）");
+    const frontImage = await canvas.evaluate((element) =>
+      (element as HTMLCanvasElement).toDataURL(),
+    );
+    await page.getByRole("button", { name: "横", exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-view", "side");
+    await expect(comparison).toContainText("横から見た図（右が前方）");
+    await expect(comparison).toContainText("画面右が前方");
+    await expect(
+      page.getByRole("button", { name: "横", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .poll(async () =>
+        canvas.evaluate((element) =>
+          (element as HTMLCanvasElement).toDataURL(),
+        ),
+      )
+      .not.toBe(frontImage);
+    await page.getByRole("button", { name: "正面", exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-view", "front");
+    await expect(comparison).toContainText("正面図（左右はプレイヤー視点）");
     // モディファイア違いの警告（A: なし / B: FS）
     await expect(comparison).toContainText("モディファイアが異なります");
     // 数値パネルに A vs B と差分が出る

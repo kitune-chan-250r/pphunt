@@ -17,6 +17,7 @@ import {
 } from "../lib/replayAnalysis";
 import type { PlayerScoreInfo, ReplayPlayer } from "../lib/replayApi";
 import { SaberCanvas } from "./SaberCanvas";
+import { SABER_VIEWS, type SaberView } from "../lib/viewProjection";
 import { SABER_COLORS } from "./saberColors";
 import { formatTime } from "./formatTime";
 import { TimelineSeekbar } from "./TimelineSeekbar";
@@ -43,7 +44,7 @@ const replayDuration = (replay: ReplayData): number =>
   );
 
 /**
- * 比較ビュー本体: シークバー（区間選択）＋正面図Canvas（区間ループ再生）＋
+ * 比較ビュー本体: シークバー（区間選択）＋振り方Canvas（正面/横切替、区間ループ再生）＋
  * 数値パネル。区間を変更すると数値指標もその区間で再計算される。
  */
 export const ComparisonView = ({
@@ -65,6 +66,7 @@ export const ComparisonView = ({
   const framesA = useMemo(() => resampleFrames(replayA.frames), [replayA]);
   const framesB = useMemo(() => resampleFrames(replayB.frames), [replayB]);
 
+  const [view, setView] = useState<SaberView>("front");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -196,9 +198,35 @@ export const ComparisonView = ({
         </Alert>
       ))}
 
-      <Typography variant="subtitle1" component="h2" sx={{ mb: 0.5 }}>
-        {t("replay.compare.frontView")}
-      </Typography>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        sx={{ alignItems: "center", flexWrap: "wrap", mb: 0.5, gap: 1 }}
+      >
+        <Typography variant="subtitle1" component="h2">
+          {view === "front"
+            ? t("replay.compare.frontView")
+            : t("replay.compare.sideView")}
+        </Typography>
+        <ButtonGroup
+          size="small"
+          variant="outlined"
+          aria-label={t("replay.compare.viewLabel")}
+        >
+          {SABER_VIEWS.map((candidate) => (
+            <Button
+              key={candidate}
+              aria-pressed={view === candidate}
+              variant={view === candidate ? "contained" : "outlined"}
+              onClick={() => setView(candidate)}
+            >
+              {candidate === "front"
+                ? t("replay.compare.viewFront")
+                : t("replay.compare.viewSide")}
+            </Button>
+          ))}
+        </ButtonGroup>
+      </Stack>
       <Stack
         direction="row"
         spacing={2}
@@ -227,10 +255,17 @@ export const ComparisonView = ({
         framesA={framesA}
         framesB={framesB}
         time={time}
-        ariaLabel={t("replay.compare.canvasLabel")}
+        view={view}
+        ariaLabel={
+          view === "front"
+            ? t("replay.compare.canvasLabel")
+            : t("replay.compare.canvasLabelSide")
+        }
       />
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-        {t("replay.compare.laneNote")}
+        {view === "front"
+          ? t("replay.compare.laneNote")
+          : t("replay.compare.sideNote")}
       </Typography>
 
       <Box sx={{ mt: 2 }}>
