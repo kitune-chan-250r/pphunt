@@ -98,6 +98,12 @@ const ja = {
     },
     compare: {
       frontView: "正面図（左右はプレイヤー視点）",
+      sideView: "横から見た図（右が前方）",
+      viewLabel: "視点",
+      viewFront: "正面",
+      viewSide: "横",
+      sideNote:
+        "横から見た図です。画面右が前方（ノートが来る方向）、画面左が後方、上下は高さです。頭の位置は原点に固定して描いています。左右の手は重なって見える場合があります。",
       legend: "凡例",
       legendA: "A（実線）",
       legendB: "B（半透明・破線）",
@@ -110,6 +116,7 @@ const ja = {
       legendLeft: "左手",
       legendRight: "右手",
       canvasLabel: "両者のセイバーの正面図",
+      canvasLabelSide: "両者のセイバーを横から見た図（右が前方）",
       seekbarLabel: "再生位置と選択区間",
       timelineNote:
         "棒=Aのノート密度、太い線=Bのノート密度（ボムは除外）、上段の赤い目印=Aのミス/バッドカット、下段=B。クリックで移動、両端のハンドルで区間選択。キーボード: ←/→で移動（Shiftで5秒）、Alt+←/→で区間開始、Ctrl+←/→で区間終了を調整。",

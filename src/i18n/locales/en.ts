@@ -100,6 +100,12 @@ const en = {
     },
     compare: {
       frontView: "Front view (left/right from the player's perspective)",
+      sideView: "Side view (right is forward)",
+      viewLabel: "Viewpoint",
+      viewFront: "Front",
+      viewSide: "Side",
+      sideNote:
+        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap.",
       legend: "Legend",
       legendA: "A (solid)",
       legendB: "B (translucent, dashed)",
@@ -112,6 +118,7 @@ const en = {
       legendLeft: "Left hand",
       legendRight: "Right hand",
       canvasLabel: "Front view of both players' sabers",
+      canvasLabelSide: "Side view of both players' sabers (right is forward)",
       seekbarLabel: "Playback position and selected range",
       timelineNote:
         "Bars = A's note density, thick line = B's (bombs excluded); red marks on top = A's misses/bad cuts, bottom = B's. Click to seek, drag the end handles to select a range. Keyboard: ←/→ to seek (Shift = 5 s), Alt+←/→ adjusts range start, Ctrl+←/→ adjusts range end.",
