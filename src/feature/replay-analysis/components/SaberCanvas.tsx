@@ -10,13 +10,12 @@ import {
   type TimeRange,
 } from "../lib/replayAnalysis";
 import {
-  computeSwingRange,
-  formatSwingMeters,
-  shouldShowMedianLabel,
-  swingPanelLayout,
+  computeSwingAngleRange,
+  formatSwingAngle,
+  type SwingAngleStats,
+  type SwingGuideMode,
   type SwingHand,
-  type SwingRangeStats,
-} from "../lib/swingRange";
+} from "../lib/swingAngle";
 import {
   projectPoint,
   VIEW_BOUNDS,
@@ -30,9 +29,11 @@ export interface SaberCanvasProps {
   time: number;
   /** 視点（正面/横）。既定は正面。 */
   view?: SaberView;
+  /** 横視点ガイド線の表示モード（最大・最小 / 中央値）。既定は最大・最小。 */
+  guideMode?: SwingGuideMode;
   /**
-   * 選択区間。横視点の上下振り幅バーは、この区間のうち再生時点までに
-   * 経過した部分を集計する。未指定ならバーは描かない。
+   * 選択区間。横視点の振り角度ガイド線は、この区間のうち再生時点までに
+   * 経過した部分を集計する。未指定ならガイド線は描かない。
    */
   range?: TimeRange;
   ariaLabel: string;
@@ -130,6 +131,7 @@ export const SaberCanvas = ({
   framesB,
   time,
   view = "front",
+  guideMode = "range",
   range,
   ariaLabel,
 }: SaberCanvasProps) => {
@@ -145,10 +147,10 @@ export const SaberCanvas = ({
   const noDataA = !hasDataAt(framesA, time);
   const noDataB = !hasDataAt(framesB, time);
 
-  // 横視点の上下振り幅バー（A左/A右/B左/B右）。
+  // 横視点の振り角度ガイド線（A左/A右/B左/B右）。
   // 再生中の毎フレーム再集計を避けるため、再生時点は 0.1 秒単位に丸める
   const swingBucket = Math.floor(time * 10) / 10;
-  const swingBars = useMemo(() => {
+  const swingGuides = useMemo(() => {
     if (view !== "side" || !range) return null;
     // 丸めた時点が区間開始より前になる場合は実際の再生時点を使う
     // （区間開始直後にサンプルなし表示にならないように）
@@ -157,8 +159,8 @@ export const SaberCanvas = ({
     const statsFor = (
       frames: ResampledFrame[],
       hand: SwingHand,
-    ): SwingRangeStats | null =>
-      computeSwingRange(frames, hand, range, endTime);
+    ): SwingAngleStats | null =>
+      computeSwingAngleRange(frames, hand, range, endTime);
     return [
       { player: "A" as const, hand: "left" as const, stats: statsFor(framesA, "left") },
       { player: "A" as const, hand: "right" as const, stats: statsFor(framesA, "right") },
@@ -386,109 +388,117 @@ export const SaberCanvas = ({
         ctx.globalAlpha = 1;
       };
 
+
+      // 横視点のみ: 振り角度ガイド線。選択区間の再生時点までに刃方向が
+      // 達した最大角度（振り上げ側）と最小角度（振り下げ側）の方向へ、
+      // 現在の手位置を起点に直線を引き、終端に角度を表示する。
+      // 角度は水平前方0°・上向き正（+90°=真上、-90°=真下、±180°=後方）。
+      // 起点を手位置にすることで、刃が手首を中心にどれだけ振れたかが読める
+      const GUIDE_LENGTH_M = 1.35;
+      const drawSwingGuides = (
+        frames: readonly ResampledFrame[],
+        hand: "left" | "right",
+        stats: SwingAngleStats | null,
+        alpha: number,
+        dashed: boolean,
+      ) => {
+        if (!stats) return;
+        // 起点は現在の手位置。区間終了後・フレーム範囲外で現在位置が
+        // 取れない場合は、集計対象の終端（区間終了時点、それも範囲外なら
+        // フレーム範囲の端）の手位置にフォールバックし、ガイド線自体は
+        // 消さない（集計値は区間終了で止まっているため）
+        const originTime =
+          range && frames.length > 0
+            ? Math.min(
+                Math.max(Math.min(time, range.end), frames[0].time),
+                frames[frames.length - 1].time,
+              )
+            : time;
+        const frame = frameAt(frames, originTime);
+        if (!frame) return;
+        const pose = hand === "left" ? frame.leftHand : frame.rightHand;
+        const color = hand === "left" ? colors.left : colors.right;
+        const origin = toScreen(pose.position);
+        // range: 最大・最小の2本が主役。median: 中央値が主役で、
+        // 最大・最小は振り幅が読めるよう薄く併記する（角度表示は中央値のみ）
+        const lines: Array<{ deg: number; emphasized: boolean }> =
+          guideMode === "median"
+            ? [
+                { deg: stats.maxDeg, emphasized: false },
+                { deg: stats.minDeg, emphasized: false },
+                { deg: stats.medianDeg, emphasized: true },
+              ]
+            : stats.maxDeg === stats.minDeg
+              ? [{ deg: stats.maxDeg, emphasized: true }]
+              : [
+                  { deg: stats.maxDeg, emphasized: true },
+                  { deg: stats.minDeg, emphasized: true },
+                ];
+        ctx.lineCap = "round";
+        for (const { deg, emphasized } of lines) {
+          const rad = (deg * Math.PI) / 180;
+          const end = toScreen({
+            x: pose.position.x,
+            y: pose.position.y + Math.sin(rad) * GUIDE_LENGTH_M,
+            z: pose.position.z + Math.cos(rad) * GUIDE_LENGTH_M,
+          });
+          // ガイド線本体（刃より細く、軌跡残像を邪魔しない）
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = alpha * (emphasized ? 0.75 : 0.25);
+          ctx.lineWidth = emphasized ? 2 : 1;
+          ctx.setLineDash(dashed ? [6, 4] : []);
+          ctx.beginPath();
+          ctx.moveTo(origin.x, origin.y);
+          ctx.lineTo(end.x, end.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (!emphasized) continue;
+          // 終端の角度ラベル（線の延長方向に少し外へ置く）
+          const label = formatSwingAngle(deg);
+          ctx.font = "600 11px sans-serif";
+          const labelWidth = ctx.measureText(label).width;
+          const labelX = Math.min(
+            Math.max(end.x + Math.cos(rad) * 14, labelWidth / 2 + 4),
+            width - labelWidth / 2 - 4,
+          );
+          const labelY = Math.min(
+            Math.max(end.y - Math.sin(rad) * 14, 12),
+            height - 6,
+          );
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = theme.palette.background.paper;
+          ctx.fillRect(
+            labelX - labelWidth / 2 - 3,
+            labelY - 11,
+            labelWidth + 6,
+            15,
+          );
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = color;
+          ctx.textAlign = "center";
+          ctx.fillText(label, labelX, labelY);
+          ctx.textAlign = "left";
+        }
+        ctx.globalAlpha = 1;
+      };
+
+      if (swingGuides) {
+        const guideFor = (player: "A" | "B", hand: "left" | "right") =>
+          swingGuides.find(
+            (guide) => guide.player === player && guide.hand === hand,
+          )?.stats ?? null;
+        // B（半透明＋破線）を先に、A（実線）を上に描く
+        drawSwingGuides(framesB, "left", guideFor("B", "left"), 0.55, true);
+        drawSwingGuides(framesB, "right", guideFor("B", "right"), 0.55, true);
+        drawSwingGuides(framesA, "left", guideFor("A", "left"), 1, false);
+        drawSwingGuides(framesA, "right", guideFor("A", "right"), 1, false);
+      }
+
       // B（半透明＋破線）を先に、A（実線）を上に描く
       drawSaber(framesB, "left", 0.5, true);
       drawSaber(framesB, "right", 0.5, true);
       drawSaber(framesA, "left", 1, false);
       drawSaber(framesA, "right", 1, false);
-
-      // 横視点のみ: 上下振り幅バー（選択区間の再生時点まで、先端高さの
-      // 最大〜最小をバー、中央値を横線で示す。A左/A右/B左/B右の4本）。
-      // 後方（画面左）はセイバー描画が薄いため左端に半透明パネルで置く
-      // パネル幅は画面幅に応じて縮小する（モバイルでは数値も省略）
-      const panelLayout = swingBars ? swingPanelLayout(width) : null;
-      if (swingBars && panelLayout) {
-        const panelX = 6;
-        const panelWidth = panelLayout.panelWidth;
-        ctx.globalAlpha = 0.78;
-        ctx.fillStyle = theme.palette.background.paper;
-        ctx.fillRect(panelX, 6, panelWidth, height - 12);
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = theme.palette.divider;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(panelX, 6, panelWidth, height - 12);
-        ctx.fillStyle = theme.palette.text.secondary;
-        ctx.font = "600 11px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          t("replay.compare.swingRangeTitle"),
-          panelX + panelWidth / 2,
-          22,
-        );
-        const barCenters = panelLayout.barCenterOffsets.map(
-          (offset) => panelX + offset,
-        );
-        const barWidth = 10;
-        swingBars.forEach((bar, index) => {
-          const centerX = barCenters[index];
-          const color = bar.hand === "left" ? colors.left : colors.right;
-          const alpha = bar.player === "A" ? 1 : 0.55;
-          // 下部のラベル（A左 など）
-          ctx.fillStyle = theme.palette.text.secondary;
-          ctx.font = "600 10px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText(
-            `${bar.player}${bar.hand === "left" ? t("replay.compare.swingRangeLeft") : t("replay.compare.swingRangeRight")}`,
-            centerX,
-            height - 12,
-          );
-          if (!bar.stats) return;
-          const { max, median, min } = bar.stats;
-          const topY = toScreenUV(0, max).y;
-          const bottomY = toScreenUV(0, min).y;
-          const medianY = toScreenUV(0, median).y;
-          // 最大〜最小のバー本体（Bは半透明＋破線の輪郭）
-          ctx.globalAlpha = alpha * 0.35;
-          ctx.fillStyle = color;
-          ctx.fillRect(
-            centerX - barWidth / 2,
-            topY,
-            barWidth,
-            Math.max(2, bottomY - topY),
-          );
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash(bar.player === "B" ? [4, 3] : []);
-          ctx.strokeRect(
-            centerX - barWidth / 2,
-            topY,
-            barWidth,
-            Math.max(2, bottomY - topY),
-          );
-          ctx.setLineDash([]);
-          // 中央値の目印線
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(centerX - barWidth / 2 - 4, medianY);
-          ctx.lineTo(centerX + barWidth / 2 + 4, medianY);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          // 数値（m、頭基準）: 最大はバー上、最小はバー下、中央値は目印線の脇。
-          // 狭い画面では省略し、振り幅が小さく重なる場合は中央値のみ省略する
-          if (!panelLayout.showValues) return;
-          ctx.fillStyle = theme.palette.text.primary;
-          ctx.font = "9px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText(formatSwingMeters(max), centerX, topY - 4);
-          ctx.fillText(formatSwingMeters(min), centerX, bottomY + 11);
-          if (!shouldShowMedianLabel(topY, medianY, bottomY)) return;
-          ctx.globalAlpha = 0.85;
-          ctx.fillStyle = theme.palette.background.paper;
-          const medianText = formatSwingMeters(median);
-          const medianWidth = ctx.measureText(medianText).width;
-          ctx.fillRect(
-            centerX - medianWidth / 2 - 1,
-            medianY - 10,
-            medianWidth + 2,
-            11,
-          );
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = theme.palette.text.primary;
-          ctx.fillText(medianText, centerX, medianY - 1);
-        });
-        ctx.textAlign = "left";
-      }
 
       // フレーム範囲外は凍結表示せず「データなし」を明示する
       const noDataCandidates: Array<string | null> = [
@@ -500,8 +510,7 @@ export const SaberCanvas = ({
       );
       if (noDataLabels.length > 0) {
         ctx.font = "600 13px sans-serif";
-        // 上下振り幅バー（横視点）のパネルと重ならないよう右にずらす
-        const labelX = panelLayout ? panelLayout.panelWidth + 14 : 6;
+        const labelX = 6;
         noDataLabels.forEach((label, index) => {
           const y = 22 + index * 20;
           const textWidth = ctx.measureText(label).width;
@@ -524,7 +533,9 @@ export const SaberCanvas = ({
     framesB,
     time,
     view,
-    swingBars,
+    guideMode,
+    range,
+    swingGuides,
     isDark,
     theme,
     size,
@@ -550,13 +561,16 @@ export const SaberCanvas = ({
         aria-label={ariaLabel}
         data-testid="saber-canvas"
         data-view={view}
-        data-swing-bars={
-          swingBars
-            ? swingBars
-                .map((bar) =>
-                  bar.stats
-                    ? `${bar.player}${bar.hand === "left" ? "L" : "R"}:${bar.stats.max.toFixed(2)}/${bar.stats.median.toFixed(2)}/${bar.stats.min.toFixed(2)}`
-                    : `${bar.player}${bar.hand === "left" ? "L" : "R"}:none`,
+        data-guide-mode={swingGuides ? guideMode : ""}
+        data-swing-angles={
+          swingGuides
+            ? swingGuides
+                .map((guide) =>
+                  guide.stats
+                    ? guideMode === "median"
+                      ? `${guide.player}${guide.hand === "left" ? "L" : "R"}:${formatSwingAngle(guide.stats.medianDeg)}`
+                      : `${guide.player}${guide.hand === "left" ? "L" : "R"}:${formatSwingAngle(guide.stats.maxDeg)}/${formatSwingAngle(guide.stats.minDeg)}`
+                    : `${guide.player}${guide.hand === "left" ? "L" : "R"}:none`,
                 )
                 .join(" ")
             : ""

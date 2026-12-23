@@ -18,6 +18,10 @@ import {
 import type { PlayerScoreInfo, ReplayPlayer } from "../lib/replayApi";
 import { SaberCanvas } from "./SaberCanvas";
 import { SABER_VIEWS, type SaberView } from "../lib/viewProjection";
+import {
+  SWING_GUIDE_MODES,
+  type SwingGuideMode,
+} from "../lib/swingAngle";
 import { SABER_COLORS } from "./saberColors";
 import { formatTime } from "./formatTime";
 import { TimelineSeekbar } from "./TimelineSeekbar";
@@ -67,6 +71,7 @@ export const ComparisonView = ({
   const framesB = useMemo(() => resampleFrames(replayB.frames), [replayB]);
 
   const [view, setView] = useState<SaberView>("front");
+  const [guideMode, setGuideMode] = useState<SwingGuideMode>("range");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -226,6 +231,26 @@ export const ComparisonView = ({
             </Button>
           ))}
         </ButtonGroup>
+        {view === "side" && (
+          <ButtonGroup
+            size="small"
+            variant="outlined"
+            aria-label={t("replay.compare.guideModeLabel")}
+          >
+            {SWING_GUIDE_MODES.map((candidate) => (
+              <Button
+                key={candidate}
+                aria-pressed={guideMode === candidate}
+                variant={guideMode === candidate ? "contained" : "outlined"}
+                onClick={() => setGuideMode(candidate)}
+              >
+                {candidate === "range"
+                  ? t("replay.compare.guideRange")
+                  : t("replay.compare.guideMedian")}
+              </Button>
+            ))}
+          </ButtonGroup>
+        )}
       </Stack>
       <Stack
         direction="row"
@@ -256,6 +281,7 @@ export const ComparisonView = ({
         framesB={framesB}
         time={time}
         view={view}
+        guideMode={guideMode}
         range={range}
         ariaLabel={
           view === "front"

@@ -211,13 +211,22 @@ const buildSyntheticDat = async (
   for (let i = 0; i < frameCount; i += 1) {
     const time = 0.1 + i * 0.1;
     const swing = Math.sin(time * Math.PI * 2) * options.swingAmplitude;
+    // 刃方向も上下に振る（x軸まわり回転）。振幅は時間とともに大きくなるため、
+    // 再生が進むほど振り角度の範囲が広がる
+    const bladeSwing =
+      Math.sin(time * Math.PI * 2) *
+      options.swingAmplitude *
+      2 *
+      (time / 12);
+    const leftHalf = bladeSwing / 2;
+    const rightHalf = -bladeSwing / 2;
     frames
       .vector3(0, 1.6, 0)
       .quaternion(0, 0, 0, 1)
       .vector3(-0.3, 1.2 + swing, 0.2)
-      .quaternion(0, 0, 0, 1)
+      .quaternion(Math.sin(leftHalf), 0, 0, Math.cos(leftHalf))
       .vector3(0.3, 1.2 - swing, 0.2)
-      .quaternion(0, 0, 0, 1)
+      .quaternion(Math.sin(rightHalf), 0, 0, Math.cos(rightHalf))
       .int32(90)
       .float32(time);
   }
@@ -662,9 +671,9 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(canvas).toHaveAttribute("data-view", "side");
     await expect(comparison).toContainText("横から見た図（右が前方）");
     await expect(comparison).toContainText("画面右が前方");
-    // 横視点では上下振り幅バーが出る（再生位置0では区間内サンプルなし）
-    await expect(canvas).toHaveAttribute("data-swing-bars", /AL:none/);
-    await expect(comparison).toContainText("セイバー先端が上下した範囲");
+    // 横視点では振り角度ガイド線が出る（再生位置0では区間内サンプルなし）
+    await expect(canvas).toHaveAttribute("data-swing-angles", /AL:none/);
+    await expect(comparison).toContainText("振り上げた最大角度");
     await expect(
       page.getByRole("button", { name: "横", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -677,8 +686,8 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       .not.toBe(frontImage);
     await page.getByRole("button", { name: "正面", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-view", "front");
-    // 正面視点では上下振り幅バーを表示しない
-    await expect(canvas).toHaveAttribute("data-swing-bars", "");
+    // 正面視点では振り角度ガイド線を表示しない
+    await expect(canvas).toHaveAttribute("data-swing-angles", "");
     await expect(comparison).toContainText("正面図（左右はプレイヤー視点）");
     // モディファイア違いの警告（A: なし / B: FS）
     await expect(comparison).toContainText("モディファイアが異なります");
@@ -726,8 +735,8 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     // 区間変更で指標が再計算される（ミス位置 3.5 秒が区間外になり A のミス数 0）
     await expect(missRow.locator("td").first()).toHaveText("0");
 
-    // 横視点の上下振り幅バーは再生位置で変わる
-    // （区間開始直後はサンプルが少なく、区間後半まで進むと振り幅が広がる）
+    // 横視点の振り角度ガイド線は再生位置で変わる
+    // （区間開始直後はサンプルが少なく、区間後半まで進むと角度範囲が広がる）
     await page.getByRole("button", { name: "横", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-view", "side");
     // 区間開始から少し進めた位置で捕捉する（開始直後はサンプルが無い）
@@ -735,23 +744,43 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       position: { x: box.width * 0.7, y: box.height / 2 },
     });
     await expect(canvas).toHaveAttribute(
-      "data-swing-bars",
-      /AL:-?\d+\.\d+\/-?\d+\.\d+\/-?\d+\.\d+/,
+      "data-swing-angles",
+      /AL:[+-]\d+°\/[+-]\d+°/,
     );
-    const barsAtRangeStart = await canvas.getAttribute("data-swing-bars");
-    expect(barsAtRangeStart).toMatch(/AL:-?\d+\.\d+\/-?\d+\.\d+\/-?\d+\.\d+/);
+    const anglesAtRangeStart =
+      await canvas.getAttribute("data-swing-angles");
+    expect(anglesAtRangeStart).toMatch(/AL:[+-]\d+°\/[+-]\d+°/);
     await seekbar.click({
       position: { x: box.width * 0.9, y: box.height / 2 },
     });
     await expect
-      .poll(async () => canvas.getAttribute("data-swing-bars"))
-      .not.toBe(barsAtRangeStart);
+      .poll(async () => canvas.getAttribute("data-swing-angles"))
+      .not.toBe(anglesAtRangeStart);
     await expect(canvas).toHaveAttribute(
-      "data-swing-bars",
-      /BR:-?\d+\.\d+\/-?\d+\.\d+\/-?\d+\.\d+/,
+      "data-swing-angles",
+      /BR:[+-]\d+°\/[+-]\d+°/,
+    );
+    await expect(canvas).toHaveAttribute("data-guide-mode", "range");
+    // ガイド線を中央値モードに切り替えると角度表示が中央値1つになる
+    await page.getByRole("button", { name: "中央値", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "中央値", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas).toHaveAttribute("data-guide-mode", "median");
+    await expect(canvas).toHaveAttribute(
+      "data-swing-angles",
+      /AL:[+-]\d+°(?!\/)/,
+    );
+    await page
+      .getByRole("button", { name: "最大・最小", exact: true })
+      .click();
+    await expect(canvas).toHaveAttribute("data-guide-mode", "range");
+    await expect(canvas).toHaveAttribute(
+      "data-swing-angles",
+      /AL:[+-]\d+°\/[+-]\d+°/,
     );
     await page.getByRole("button", { name: "正面", exact: true }).click();
-    await expect(canvas).toHaveAttribute("data-swing-bars", "");
+    await expect(canvas).toHaveAttribute("data-swing-angles", "");
 
     // 再生 / 一時停止（再生で時刻が進むことも確認）
     const timeBeforePlay = await page
