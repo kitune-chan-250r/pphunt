@@ -662,6 +662,9 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(canvas).toHaveAttribute("data-view", "side");
     await expect(comparison).toContainText("横から見た図（右が前方）");
     await expect(comparison).toContainText("画面右が前方");
+    // 横視点では上下振り幅バーが出る（再生位置0では区間内サンプルなし）
+    await expect(canvas).toHaveAttribute("data-swing-bars", /AL:none/);
+    await expect(comparison).toContainText("セイバー先端が上下した範囲");
     await expect(
       page.getByRole("button", { name: "横", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -674,6 +677,8 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       .not.toBe(frontImage);
     await page.getByRole("button", { name: "正面", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-view", "front");
+    // 正面視点では上下振り幅バーを表示しない
+    await expect(canvas).toHaveAttribute("data-swing-bars", "");
     await expect(comparison).toContainText("正面図（左右はプレイヤー視点）");
     // モディファイア違いの警告（A: なし / B: FS）
     await expect(comparison).toContainText("モディファイアが異なります");
@@ -720,6 +725,33 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     );
     // 区間変更で指標が再計算される（ミス位置 3.5 秒が区間外になり A のミス数 0）
     await expect(missRow.locator("td").first()).toHaveText("0");
+
+    // 横視点の上下振り幅バーは再生位置で変わる
+    // （区間開始直後はサンプルが少なく、区間後半まで進むと振り幅が広がる）
+    await page.getByRole("button", { name: "横", exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-view", "side");
+    // 区間開始から少し進めた位置で捕捉する（開始直後はサンプルが無い）
+    await seekbar.click({
+      position: { x: box.width * 0.7, y: box.height / 2 },
+    });
+    await expect(canvas).toHaveAttribute(
+      "data-swing-bars",
+      /AL:-?\d+\.\d+\/-?\d+\.\d+\/-?\d+\.\d+/,
+    );
+    const barsAtRangeStart = await canvas.getAttribute("data-swing-bars");
+    expect(barsAtRangeStart).toMatch(/AL:-?\d+\.\d+\/-?\d+\.\d+\/-?\d+\.\d+/);
+    await seekbar.click({
+      position: { x: box.width * 0.9, y: box.height / 2 },
+    });
+    await expect
+      .poll(async () => canvas.getAttribute("data-swing-bars"))
+      .not.toBe(barsAtRangeStart);
+    await expect(canvas).toHaveAttribute(
+      "data-swing-bars",
+      /BR:-?\d+\.\d+\/-?\d+\.\d+\/-?\d+\.\d+/,
+    );
+    await page.getByRole("button", { name: "正面", exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-swing-bars", "");
 
     // 再生 / 一時停止（再生で時刻が進むことも確認）
     const timeBeforePlay = await page
