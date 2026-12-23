@@ -8,17 +8,22 @@ import {
   saberTipPosition,
   type ResampledFrame,
 } from "../lib/replayAnalysis";
+import {
+  projectPoint,
+  VIEW_BOUNDS,
+  type SaberView,
+} from "../lib/viewProjection";
 
 export interface SaberCanvasProps {
   framesA: ResampledFrame[];
   framesB: ResampledFrame[];
   /** 表示時刻（秒）。 */
   time: number;
+  /** 視点（正面/横）。既定は正面。 */
+  view?: SaberView;
   ariaLabel: string;
 }
 
-/** 描画範囲（頭基準相対座標、メートル）。x: 左右、y: 上下。 */
-const VIEW = { xMin: -1.85, xMax: 1.85, yMin: -1.5, yMax: 1.5 };
 /** 軌跡残像の長さ（秒）。 */
 const TRAIL_SECONDS = 0.4;
 const TRAIL_STEP_SECONDS = 0.02;
@@ -100,8 +105,9 @@ const hasDataAt = (frames: readonly ResampledFrame[], time: number): boolean =>
   time <= frames[frames.length - 1].time;
 
 /**
- * 正面図: 頭基準相対座標で両者のセイバー（柄＋刃）と先端軌跡の残像を
- * 重ね描きする。左右はプレイヤー視点（ヘッドセットで見る向き）に合わせ、
+ * 振り方プレビュー: 頭基準相対座標で両者のセイバー（柄＋刃）と先端軌跡の
+ * 残像を重ね描きする。視点は正面（x→右、y→上。左右はプレイヤー視点）と
+ * 横（z→右＝前方、y→上）の2つで、投影は表示側のみの変換。
  * 左手=赤・右手=青、A=実線・B=半透明＋破線。
  * フレーム範囲外のプレイヤーは描かず、「データなし」を表示する。
  */
@@ -109,6 +115,7 @@ export const SaberCanvas = ({
   framesA,
   framesB,
   time,
+  view = "front",
   ariaLabel,
 }: SaberCanvasProps) => {
   const { t } = useTranslation();
@@ -160,15 +167,23 @@ export const SaberCanvas = ({
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const bounds = VIEW_BOUNDS[view];
       const scale = Math.min(
-        width / (VIEW.xMax - VIEW.xMin),
-        height / (VIEW.yMax - VIEW.yMin),
+        width / (bounds.uMax - bounds.uMin),
+        height / (bounds.vMax - bounds.vMin),
       );
-      const originX = width / 2 - ((VIEW.xMin + VIEW.xMax) / 2) * scale;
-      const originY = height / 2 + ((VIEW.yMin + VIEW.yMax) / 2) * scale;
-      const toScreen = (v: Vector3): { x: number; y: number } => ({
-        x: originX + v.x * scale,
-        y: originY - v.y * scale,
+      const originX = width / 2 - ((bounds.uMin + bounds.uMax) / 2) * scale;
+      const originY = height / 2 + ((bounds.vMin + bounds.vMax) / 2) * scale;
+      const toScreen = (point: Vector3): { x: number; y: number } => {
+        const projected = projectPoint(view, point);
+        return {
+          x: originX + projected.u * scale,
+          y: originY - projected.v * scale,
+        };
+      };
+      const toScreenUV = (u: number, v: number): { x: number; y: number } => ({
+        x: originX + u * scale,
+        y: originY - v * scale,
       });
 
       ctx.clearRect(0, 0, width, height);
@@ -177,21 +192,29 @@ export const SaberCanvas = ({
 
       // 0.5m グリッドと中心軸
       ctx.lineWidth = 1;
-      for (let gx = Math.ceil(VIEW.xMin * 2) / 2; gx <= VIEW.xMax; gx += 0.5) {
-        const { x } = toScreen({ x: gx, y: 0, z: 0 });
+      for (
+        let gu = Math.ceil(bounds.uMin * 2) / 2;
+        gu <= bounds.uMax;
+        gu += 0.5
+      ) {
+        const { x } = toScreenUV(gu, 0);
         ctx.strokeStyle =
-          gx === 0 ? theme.palette.text.secondary : theme.palette.divider;
-        ctx.globalAlpha = gx === 0 ? 0.5 : 1;
+          gu === 0 ? theme.palette.text.secondary : theme.palette.divider;
+        ctx.globalAlpha = gu === 0 ? 0.5 : 1;
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, height);
         ctx.stroke();
       }
-      for (let gy = Math.ceil(VIEW.yMin * 2) / 2; gy <= VIEW.yMax; gy += 0.5) {
-        const { y } = toScreen({ x: 0, y: gy, z: 0 });
+      for (
+        let gv = Math.ceil(bounds.vMin * 2) / 2;
+        gv <= bounds.vMax;
+        gv += 0.5
+      ) {
+        const { y } = toScreenUV(0, gv);
         ctx.strokeStyle =
-          gy === 0 ? theme.palette.text.secondary : theme.palette.divider;
-        ctx.globalAlpha = gy === 0 ? 0.5 : 1;
+          gv === 0 ? theme.palette.text.secondary : theme.palette.divider;
+        ctx.globalAlpha = gv === 0 ? 0.5 : 1;
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(width, y);
@@ -199,19 +222,22 @@ export const SaberCanvas = ({
       }
       ctx.globalAlpha = 1;
 
-      // ノートレーン中心の目安（間隔 0.6m、頭 x=0 前提の固定線）
-      ctx.setLineDash([3, 5]);
-      ctx.strokeStyle = theme.palette.text.secondary;
-      ctx.globalAlpha = 0.4;
-      for (const laneX of LANE_CENTERS_X) {
-        const { x } = toScreen({ x: laneX, y: 0, z: 0 });
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
-        ctx.stroke();
+      // ノートレーン中心の目安（間隔 0.6m、頭 x=0 前提の固定線）。
+      // 左右方向が画面横軸になる正面図でのみ意味を持つため横視点では描かない
+      if (view === "front") {
+        ctx.setLineDash([3, 5]);
+        ctx.strokeStyle = theme.palette.text.secondary;
+        ctx.globalAlpha = 0.4;
+        for (const laneX of LANE_CENTERS_X) {
+          const { x } = toScreen({ x: laneX, y: 0, z: 0 });
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, height);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
       }
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
 
       // 頭（原点に固定）
       const headCenter = toScreen({ x: 0, y: 0, z: 0 });
@@ -354,7 +380,7 @@ export const SaberCanvas = ({
     };
 
     draw();
-  }, [framesA, framesB, time, isDark, theme, size, noDataA, noDataB, t]);
+  }, [framesA, framesB, time, view, isDark, theme, size, noDataA, noDataB, t]);
 
   return (
     <Box
@@ -372,6 +398,7 @@ export const SaberCanvas = ({
         role="img"
         aria-label={ariaLabel}
         data-testid="saber-canvas"
+        data-view={view}
         data-no-data={`${noDataA ? "A" : ""}${noDataB ? "B" : ""}`}
         style={{ display: "block", width: "100%", height: "100%" }}
       />
