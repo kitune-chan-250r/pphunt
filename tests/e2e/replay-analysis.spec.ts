@@ -671,9 +671,31 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(canvas).toHaveAttribute("data-view", "side");
     await expect(comparison).toContainText("横から見た図（右が前方）");
     await expect(comparison).toContainText("画面右が前方");
-    // 横視点では振り角度ガイド線が出る（再生位置0では区間内サンプルなし）
+    // 横視点のガイド線は区間内の1ノーツ目（合成リプレイでは1.01秒）を
+    // 斬った後から表示される。再生位置0と、1ノーツ目より前（0.48秒）では
+    // 表示されず、斬った後（2.4秒）で角度が出る
     await expect(canvas).toHaveAttribute("data-swing-angles", /AL:none/);
+    // 回転支点も1ノーツ目を斬る前は表示せず、座標パネルは推定不可になる
+    await expect(canvas).toHaveAttribute("data-pivots", /AL:none/);
+    const pivotCoords = page.getByTestId("pivot-coords");
+    await expect(pivotCoords).toContainText("回転支点（推定）");
+    await expect(pivotCoords).toContainText("推定不可");
     await expect(comparison).toContainText("振り上げた最大角度");
+    const seekbarEarly = page.getByTestId("timeline-seekbar");
+    await seekbarEarly.scrollIntoViewIfNeeded();
+    const earlyBox = await seekbarEarly.boundingBox();
+    if (!earlyBox) throw new Error("seekbar has no bounding box");
+    await seekbarEarly.click({
+      position: { x: earlyBox.width * 0.04, y: earlyBox.height / 2 },
+    });
+    await expect(canvas).toHaveAttribute("data-swing-angles", /AL:none/);
+    await seekbarEarly.click({
+      position: { x: earlyBox.width * 0.2, y: earlyBox.height / 2 },
+    });
+    await expect(canvas).toHaveAttribute(
+      "data-swing-angles",
+      /AL:[+-]\d+°\/[+-]\d+°/,
+    );
     await expect(
       page.getByRole("button", { name: "横", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -719,7 +741,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     const box = await seekbar.boundingBox();
     if (!box) throw new Error("seekbar has no bounding box");
     await seekbar.click({
-      position: { x: box.width * 0.5, y: box.height / 2 },
+      position: { x: box.width * 0.52, y: box.height / 2 },
     });
     await expect(page.getByTestId("playback-time")).not.toContainText(
       "0:00.0 /",
@@ -739,7 +761,13 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     // （区間開始直後はサンプルが少なく、区間後半まで進むと角度範囲が広がる）
     await page.getByRole("button", { name: "横", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-view", "side");
-    // 区間開始から少し進めた位置で捕捉する（開始直後はサンプルが無い）
+    // 区間選択後も、区間内の最初のノート（6.51秒）を斬るまでは
+    // ガイド線を表示しない（区間開始位置6.24秒では表示なし）
+    await seekbar.click({
+      position: { x: box.width * 0.52, y: box.height / 2 },
+    });
+    await expect(canvas).toHaveAttribute("data-swing-angles", /AL:none/);
+    // 区間内の最初のノートを過ぎるとガイド線が出る
     await seekbar.click({
       position: { x: box.width * 0.7, y: box.height / 2 },
     });
@@ -760,17 +788,30 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       "data-swing-angles",
       /BR:[+-]\d+°\/[+-]\d+°/,
     );
+    // 回転が十分大きい時刻では支点が推定され、頭基準相対座標が表示される
+    await expect(canvas).toHaveAttribute(
+      "data-pivots",
+      /AL:-?\d+\.\d+,-?\d+\.\d+,-?\d+\.\d+/,
+    );
+    await expect(pivotCoords).toContainText("(x ");
+    await expect(pivotCoords).toContainText("支点");
     await expect(canvas).toHaveAttribute("data-guide-mode", "range");
-    // ガイド線を中央値モードに切り替えると角度表示が中央値1つになる
-    await page.getByRole("button", { name: "中央値", exact: true }).click();
+    // ガイド線を上下中央値モードに切り替えると、振り上げ中央値/
+    // 振り下げ中央値の表示になり、最大・最小とは値が変わる
+    const rangeAngles = await canvas.getAttribute("data-swing-angles");
+    await page.getByRole("button", { name: "上下中央値", exact: true }).click();
     await expect(
-      page.getByRole("button", { name: "中央値", exact: true }),
+      page.getByRole("button", { name: "上下中央値", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(canvas).toHaveAttribute("data-guide-mode", "median");
     await expect(canvas).toHaveAttribute(
       "data-swing-angles",
-      /AL:[+-]\d+°(?!\/)/,
+      /AL:[+-]\d+°\/[+-]\d+°/,
     );
+    await expect
+      .poll(async () => canvas.getAttribute("data-swing-angles"))
+      .not.toBe(rangeAngles);
+    await expect(comparison).toContainText("振り上げ角度の中央値");
     await page
       .getByRole("button", { name: "最大・最小", exact: true })
       .click();

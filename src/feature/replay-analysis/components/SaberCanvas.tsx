@@ -29,13 +29,25 @@ export interface SaberCanvasProps {
   time: number;
   /** 視点（正面/横）。既定は正面。 */
   view?: SaberView;
-  /** 横視点ガイド線の表示モード（最大・最小 / 中央値）。既定は最大・最小。 */
+  /** 横視点ガイド線の表示モード（最大・最小 / 上下中央値）。既定は最大・最小。 */
   guideMode?: SwingGuideMode;
   /**
-   * 選択区間。横視点の振り角度ガイド線は、この区間のうち再生時点までに
-   * 経過した部分を集計する。未指定ならガイド線は描かない。
+   * A のガイド線集計区間（選択区間のうち、区間内の最初のノート判定時刻
+   * 以降）。横視点の振り角度ガイド線は、この区間のうち再生時点までに
+   * 経過した部分を集計する。null なら A のガイド線は描かない
+   * （区間内にノートが無い場合）。未指定なら両者とも描かない。
    */
-  range?: TimeRange;
+  guideRangeA?: TimeRange | null;
+  /** B のガイド線集計区間。意味は guideRangeA と同じ。 */
+  guideRangeB?: TimeRange | null;
+  /**
+   * 回転支点の推定位置（頭基準相対）。薄い丸印で表示する。
+   * null の手は表示しない。正面・横どちらの視点でも表示する。
+   */
+  pivots?: {
+    A: { left: Vector3 | null; right: Vector3 | null };
+    B: { left: Vector3 | null; right: Vector3 | null };
+  };
   ariaLabel: string;
 }
 
@@ -132,7 +144,9 @@ export const SaberCanvas = ({
   time,
   view = "front",
   guideMode = "range",
-  range,
+  guideRangeA,
+  guideRangeB,
+  pivots,
   ariaLabel,
 }: SaberCanvasProps) => {
   const { t } = useTranslation();
@@ -151,25 +165,35 @@ export const SaberCanvas = ({
   // 再生中の毎フレーム再集計を避けるため、再生時点は 0.1 秒単位に丸める
   const swingBucket = Math.floor(time * 10) / 10;
   const swingGuides = useMemo(() => {
-    if (view !== "side" || !range) return null;
-    // 丸めた時点が区間開始より前になる場合は実際の再生時点を使う
-    // （区間開始直後にサンプルなし表示にならないように）
-    const endTime =
-      swingBucket < range.start ? Math.min(time, range.end) : swingBucket;
+    if (view !== "side") return null;
+    if (guideRangeA === undefined && guideRangeB === undefined) return null;
     const statsFor = (
       frames: ResampledFrame[],
       hand: SwingHand,
-    ): SwingAngleStats | null =>
-      computeSwingAngleRange(frames, hand, range, endTime);
+      guideRange: TimeRange | null | undefined,
+    ): SwingAngleStats | null => {
+      // 区間内にノートが無いプレイヤーはガイド線を表示しない。
+      // 集計区間開始（区間内の最初のノート判定時刻）より前の再生時点では
+      // computeSwingAngleRange が null を返すため、1ノーツ目を斬るまでは
+      // 表示されない
+      if (!guideRange) return null;
+      // 丸めた時点が集計開始より前になる場合は実際の再生時点を使う
+      // （1ノーツ目を斬った直後にサンプルなし表示にならないように）
+      const endTime =
+        swingBucket < guideRange.start
+          ? Math.min(time, guideRange.end)
+          : swingBucket;
+      return computeSwingAngleRange(frames, hand, guideRange, endTime);
+    };
     return [
-      { player: "A" as const, hand: "left" as const, stats: statsFor(framesA, "left") },
-      { player: "A" as const, hand: "right" as const, stats: statsFor(framesA, "right") },
-      { player: "B" as const, hand: "left" as const, stats: statsFor(framesB, "left") },
-      { player: "B" as const, hand: "right" as const, stats: statsFor(framesB, "right") },
+      { player: "A" as const, hand: "left" as const, stats: statsFor(framesA, "left", guideRangeA) },
+      { player: "A" as const, hand: "right" as const, stats: statsFor(framesA, "right", guideRangeA) },
+      { player: "B" as const, hand: "left" as const, stats: statsFor(framesB, "left", guideRangeB) },
+      { player: "B" as const, hand: "right" as const, stats: statsFor(framesB, "right", guideRangeB) },
     ];
     // time は swingBucket（0.1秒単位）経由でのみ追随させる
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, range, framesA, framesB, swingBucket]);
+  }, [view, guideRangeA, guideRangeB, framesA, framesB, swingBucket]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -399,6 +423,7 @@ export const SaberCanvas = ({
         frames: readonly ResampledFrame[],
         hand: "left" | "right",
         stats: SwingAngleStats | null,
+        guideRange: TimeRange | null | undefined,
         alpha: number,
         dashed: boolean,
       ) => {
@@ -408,9 +433,9 @@ export const SaberCanvas = ({
         // フレーム範囲の端）の手位置にフォールバックし、ガイド線自体は
         // 消さない（集計値は区間終了で止まっているため）
         const originTime =
-          range && frames.length > 0
+          guideRange && frames.length > 0
             ? Math.min(
-                Math.max(Math.min(time, range.end), frames[0].time),
+                Math.max(Math.min(time, guideRange.end), frames[0].time),
                 frames[frames.length - 1].time,
               )
             : time;
@@ -419,21 +444,20 @@ export const SaberCanvas = ({
         const pose = hand === "left" ? frame.leftHand : frame.rightHand;
         const color = hand === "left" ? colors.left : colors.right;
         const origin = toScreen(pose.position);
-        // range: 最大・最小の2本が主役。median: 中央値が主役で、
-        // 最大・最小は振り幅が読めるよう薄く併記する（角度表示は中央値のみ）
-        const lines: Array<{ deg: number; emphasized: boolean }> =
+        // range: 最大・最小の2本。median: 振り上げ側中央値・振り下げ側
+        // 中央値の2本（等間隔サンプルの中央値＝時間で重み付けした値）。
+        // 中央値モードでは最大・最小を併記しない（中央値が限界の代替のため）。
+        // 片側サンプルが無い場合はその側の線を描かない
+        const guideAngles: Array<number | null> =
           guideMode === "median"
-            ? [
-                { deg: stats.maxDeg, emphasized: false },
-                { deg: stats.minDeg, emphasized: false },
-                { deg: stats.medianDeg, emphasized: true },
-              ]
+            ? [stats.upMedianDeg, stats.downMedianDeg]
             : stats.maxDeg === stats.minDeg
-              ? [{ deg: stats.maxDeg, emphasized: true }]
-              : [
-                  { deg: stats.maxDeg, emphasized: true },
-                  { deg: stats.minDeg, emphasized: true },
-                ];
+              ? [stats.maxDeg]
+              : [stats.maxDeg, stats.minDeg];
+        const lines: Array<{ deg: number; emphasized: boolean }> =
+          guideAngles
+            .filter((deg): deg is number => deg !== null)
+            .map((deg) => ({ deg, emphasized: true }));
         ctx.lineCap = "round";
         for (const { deg, emphasized } of lines) {
           const rad = (deg * Math.PI) / 180;
@@ -488,10 +512,44 @@ export const SaberCanvas = ({
             (guide) => guide.player === player && guide.hand === hand,
           )?.stats ?? null;
         // B（半透明＋破線）を先に、A（実線）を上に描く
-        drawSwingGuides(framesB, "left", guideFor("B", "left"), 0.55, true);
-        drawSwingGuides(framesB, "right", guideFor("B", "right"), 0.55, true);
-        drawSwingGuides(framesA, "left", guideFor("A", "left"), 1, false);
-        drawSwingGuides(framesA, "right", guideFor("A", "right"), 1, false);
+        drawSwingGuides(framesB, "left", guideFor("B", "left"), guideRangeB, 0.55, true);
+        drawSwingGuides(framesB, "right", guideFor("B", "right"), guideRangeB, 0.55, true);
+        drawSwingGuides(framesA, "left", guideFor("A", "left"), guideRangeA, 1, false);
+        drawSwingGuides(framesA, "right", guideFor("A", "right"), guideRangeA, 1, false);
+      }
+
+      // 回転支点の推定位置を薄い丸印＋十字で表示する（両視点共通）。
+      // セイバー本体より下に描き、振りの邪魔をしない
+      if (pivots) {
+        const drawPivot = (
+          pivot: Vector3 | null,
+          hand: "left" | "right",
+          alpha: number,
+          dashed: boolean,
+        ) => {
+          if (!pivot) return;
+          const color = hand === "left" ? colors.left : colors.right;
+          const point = toScreen(pivot);
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = alpha * 0.45;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash(dashed ? [4, 4] : []);
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(point.x - 10, point.y);
+          ctx.lineTo(point.x + 10, point.y);
+          ctx.moveTo(point.x, point.y - 10);
+          ctx.lineTo(point.x, point.y + 10);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+        };
+        drawPivot(pivots.B.left, "left", 0.55, true);
+        drawPivot(pivots.B.right, "right", 0.55, true);
+        drawPivot(pivots.A.left, "left", 1, false);
+        drawPivot(pivots.A.right, "right", 1, false);
       }
 
       // B（半透明＋破線）を先に、A（実線）を上に描く
@@ -534,7 +592,9 @@ export const SaberCanvas = ({
     time,
     view,
     guideMode,
-    range,
+    guideRangeA,
+    guideRangeB,
+    pivots,
     swingGuides,
     isDark,
     theme,
@@ -565,12 +625,39 @@ export const SaberCanvas = ({
         data-swing-angles={
           swingGuides
             ? swingGuides
-                .map((guide) =>
-                  guide.stats
-                    ? guideMode === "median"
-                      ? `${guide.player}${guide.hand === "left" ? "L" : "R"}:${formatSwingAngle(guide.stats.medianDeg)}`
-                      : `${guide.player}${guide.hand === "left" ? "L" : "R"}:${formatSwingAngle(guide.stats.maxDeg)}/${formatSwingAngle(guide.stats.minDeg)}`
-                    : `${guide.player}${guide.hand === "left" ? "L" : "R"}:none`,
+                .map((guide) => {
+                  const key = `${guide.player}${guide.hand === "left" ? "L" : "R"}`;
+                  if (!guide.stats) return `${key}:none`;
+                  if (guideMode === "median") {
+                    // 振り上げ側中央値/振り下げ側中央値。片側が無ければ none
+                    const up =
+                      guide.stats.upMedianDeg === null
+                        ? "none"
+                        : formatSwingAngle(guide.stats.upMedianDeg);
+                    const down =
+                      guide.stats.downMedianDeg === null
+                        ? "none"
+                        : formatSwingAngle(guide.stats.downMedianDeg);
+                    return up === "none" && down === "none"
+                      ? `${key}:none`
+                      : `${key}:${up}/${down}`;
+                  }
+                  return `${key}:${formatSwingAngle(guide.stats.maxDeg)}/${formatSwingAngle(guide.stats.minDeg)}`;
+                })
+                .join(" ")
+            : ""
+        }
+        data-pivots={
+          pivots
+            ? (["A", "B"] as const)
+                .flatMap((player) =>
+                  (["left", "right"] as const).map((hand) => {
+                    const pivot = pivots[player][hand];
+                    const key = `${player}${hand === "left" ? "L" : "R"}`;
+                    return pivot
+                      ? `${key}:${pivot.x.toFixed(2)},${pivot.y.toFixed(2)},${pivot.z.toFixed(2)}`
+                      : `${key}:none`;
+                  }),
                 )
                 .join(" ")
             : ""

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Pose, Quaternion } from "./datReplay";
+import type { NoteEvent, Pose, Quaternion } from "./datReplay";
 import type { ResampledFrame } from "./replayAnalysis";
 import {
   bladeAngleDeg,
   computeSwingAngleRange,
+  firstNoteEventTimeInRange,
   formatSwingAngle,
+  swingGuideRange,
 } from "./swingAngle";
 
 /**
@@ -83,8 +85,9 @@ describe("computeSwingAngleRange", () => {
       2,
     );
     expect(stats?.maxDeg).toBeCloseTo(80);
-    // 10, 80, -60 の中央値は 10
-    expect(stats?.medianDeg).toBeCloseTo(10);
+    // 振り上げ側 {10, 80} の中央値は 45、振り下げ側 {-60} の中央値は -60
+    expect(stats?.upMedianDeg).toBeCloseTo(45);
+    expect(stats?.downMedianDeg).toBeCloseTo(-60);
     expect(stats?.minDeg).toBeCloseTo(-60);
     expect(stats?.sampleCount).toBe(3);
   });
@@ -130,15 +133,16 @@ describe("computeSwingAngleRange", () => {
     expect(stats?.sampleCount).toBe(3);
   });
 
-  it("偶数サンプルの中央値は中間2値の平均", () => {
+  it("振り上げ/振り下げ中央値は偶数サンプルで中間2値の平均", () => {
     const stats = computeSwingAngleRange(
       frames,
       "left",
       { start: 0, end: 3 },
       3,
     );
-    // 10, 80, -60, 120 → 中央値は (10+80)/2=45
-    expect(stats?.medianDeg).toBeCloseTo(45);
+    // 振り上げ側 {10, 80, 120} の中央値は 80、振り下げ側 {-60} は -60
+    expect(stats?.upMedianDeg).toBeCloseTo(80);
+    expect(stats?.downMedianDeg).toBeCloseTo(-60);
   });
 
   it("左右の手は別々に集計する", () => {
@@ -196,8 +200,10 @@ describe("computeSwingAngleRange", () => {
     expect(stats?.minDeg).toBeCloseTo(-170);
   });
 
-  it("±180°の不連続をまたぐ後方集中分布では中央値が±180°付近になる", () => {
-    // {170, 175, -175, -170} の素直な中央値は真逆の 0° になってしまう
+  it("±180°の不連続をまたぐ後方集中分布でも上下中央値は後方付近になる", () => {
+    // {170, 175, -175, -170} を全体で1つの中央値にすると真逆の 0° になる。
+    // 振り上げ側 {170, 175} と振り下げ側 {-175, -170} に分ければ
+    // どちらも後方付近を指す
     const backward = [
       frame(0, 170, 0),
       frame(1, 175, 0),
@@ -212,10 +218,11 @@ describe("computeSwingAngleRange", () => {
     );
     expect(stats?.maxDeg).toBeCloseTo(175);
     expect(stats?.minDeg).toBeCloseTo(-175);
-    expect(Math.abs(stats?.medianDeg ?? 0)).toBeCloseTo(180);
+    expect(stats?.upMedianDeg).toBeCloseTo(172.5);
+    expect(stats?.downMedianDeg).toBeCloseTo(-172.5);
   });
 
-  it("±180°またぎでも奇数サンプルの中央値は後方付近になる", () => {
+  it("±180°またぎの奇数サンプルでも上下中央値は後方付近になる", () => {
     const backward = [
       frame(0, 160, 0),
       frame(1, 175, 0),
@@ -229,18 +236,81 @@ describe("computeSwingAngleRange", () => {
       { start: 0, end: 4 },
       4,
     );
-    expect(Math.abs(stats?.medianDeg ?? 0)).toBeCloseTo(180);
+    // 振り上げ側 {160, 175, 180} の中央値は 175、
+    // 振り下げ側 {-175, -160} の中央値は -167.5
+    expect(stats?.upMedianDeg).toBeCloseTo(175);
+    expect(stats?.downMedianDeg).toBeCloseTo(-167.5);
   });
 
-  it("不連続をまたがない分布では通常の中央値と一致する", () => {
+  it("振り上げ/振り下げ中央値は外れ値に引っ張られない", () => {
+    // 振り上げ側のほとんどのサンプルは +60° 前後だが、1回だけ +170° まで振っている
+    const outlier = [
+      frame(0, 55, 0),
+      frame(1, 60, 0),
+      frame(2, 65, 0),
+      frame(3, 170, 0),
+      frame(4, -50, 0),
+      frame(5, -55, 0),
+      frame(6, -60, 0),
+      frame(7, -170, 0),
+    ];
+    const stats = computeSwingAngleRange(
+      outlier,
+      "left",
+      { start: 0, end: 7 },
+      7,
+    );
+    expect(stats?.maxDeg).toBeCloseTo(170);
+    expect(stats?.minDeg).toBeCloseTo(-170);
+    // 中央値は短時間の +170° には引っ張られず、長時間いた +60° 付近になる
+    expect(stats?.upMedianDeg).toBeCloseTo(62.5);
+    expect(stats?.downMedianDeg).toBeCloseTo(-57.5);
+  });
+
+  it("片側サンプルが無ければその側の中央値は null", () => {
+    const upOnly = [frame(0, 30, 0), frame(1, 60, 0), frame(2, 90, 0)];
+    const upStats = computeSwingAngleRange(
+      upOnly,
+      "left",
+      { start: 0, end: 2 },
+      2,
+    );
+    expect(upStats?.upMedianDeg).toBeCloseTo(60);
+    expect(upStats?.downMedianDeg).toBeNull();
+
+    const downOnly = [frame(0, -30, 0), frame(1, -60, 0)];
+    const downStats = computeSwingAngleRange(
+      downOnly,
+      "left",
+      { start: 0, end: 1 },
+      1,
+    );
+    expect(downStats?.upMedianDeg).toBeNull();
+    expect(downStats?.downMedianDeg).toBeCloseTo(-45);
+  });
+
+  it("角度ちょうど0°のサンプルはどちらの側にも含めない", () => {
+    const stats = computeSwingAngleRange(
+      [frame(0, 0, 0), frame(1, 60, 0), frame(2, -60, 0)],
+      "left",
+      { start: 0, end: 2 },
+      2,
+    );
+    expect(stats?.upMedianDeg).toBeCloseTo(60);
+    expect(stats?.downMedianDeg).toBeCloseTo(-60);
+    expect(stats?.sampleCount).toBe(3);
+  });
+
+  it("不連続をまたがない分布では側ごとの中央値になる", () => {
     const stats = computeSwingAngleRange(
       frames,
       "left",
       { start: 0, end: 4 },
       4,
     );
-    // -60, 10, 30, 80, 120 の中央値は 30
-    expect(stats?.medianDeg).toBeCloseTo(30);
+    // 振り上げ側 {10, 30, 80, 120} の中央値は 55、振り下げ側 {-60} は -60
+    expect(stats?.upMedianDeg).toBeCloseTo(55);
+    expect(stats?.downMedianDeg).toBeCloseTo(-60);
   });
 
   it("真横を向いたサンプルは除外する", () => {
@@ -264,6 +334,90 @@ describe("computeSwingAngleRange", () => {
     expect(stats?.maxDeg).toBeCloseTo(30);
     expect(stats?.minDeg).toBeCloseTo(-30);
     expect(stats?.sampleCount).toBe(2);
+  });
+});
+
+describe("firstNoteEventTimeInRange / swingGuideRange", () => {
+  const note = (
+    eventTime: number,
+    noteTime = eventTime,
+    eventType: NoteEvent["eventType"] = "good",
+  ): NoteEvent => ({ eventTime, noteTime, eventType }) as NoteEvent;
+  const notes = [note(1.01, 1), note(1.51, 1.5), note(2.01, 2), note(5.01, 5)];
+
+  it("区間内の最初のノート判定時刻を返す", () => {
+    expect(firstNoteEventTimeInRange(notes, { start: 0, end: 12 })).toBeCloseTo(1.01);
+    // 区間を選択し直したら、その区間内の最初のノートが基準になる
+    expect(firstNoteEventTimeInRange(notes, { start: 1.2, end: 12 })).toBeCloseTo(1.51);
+    expect(firstNoteEventTimeInRange(notes, { start: 3, end: 12 })).toBeCloseTo(5.01);
+  });
+
+  it("区間内にノートが無ければ null", () => {
+    expect(firstNoteEventTimeInRange(notes, { start: 2.5, end: 4 })).toBeNull();
+    expect(firstNoteEventTimeInRange([], { start: 0, end: 12 })).toBeNull();
+    expect(swingGuideRange(notes, { start: 2.5, end: 4 })).toBeNull();
+  });
+
+  it("集計区間は最初のノート判定時刻から始まる", () => {
+    expect(swingGuideRange(notes, { start: 0, end: 12 })).toEqual({
+      start: 1.01,
+      end: 12,
+    });
+    expect(swingGuideRange(notes, { start: 1.2, end: 12 })).toEqual({
+      start: 1.51,
+      end: 12,
+    });
+  });
+
+  it("ボムと種別不明は最初のノートとして扱わない", () => {
+    // ボム・unknown が先行しても、最初の good/bad/miss が基準になる
+    const bombFirst = [
+      note(0.51, 0.5, "bomb"),
+      note(0.81, 0.8, "unknown"),
+      note(1.51, 1.5, "miss"),
+      note(2.01, 2, "bad"),
+    ];
+    expect(
+      firstNoteEventTimeInRange(bombFirst, { start: 0, end: 12 }),
+    ).toBeCloseTo(1.51);
+    expect(swingGuideRange(bombFirst, { start: 0, end: 12 })).toEqual({
+      start: 1.51,
+      end: 12,
+    });
+    // ボム・unknown しか無ければガイド線は表示しない
+    expect(
+      firstNoteEventTimeInRange(
+        [note(0.51, 0.5, "bomb"), note(0.81, 0.8, "unknown")],
+        { start: 0, end: 12 },
+      ),
+    ).toBeNull();
+  });
+
+  it("eventTime が非有限なら noteTime で代用する", () => {
+    const broken = [note(NaN, 3), note(4.01, 4)];
+    expect(firstNoteEventTimeInRange(broken, { start: 0, end: 12 })).toBeCloseTo(3);
+  });
+
+  it("1ノーツ目より前の再生時点では集計されず、イントロの振りも入らない", () => {
+    // イントロ（0〜1秒）で大きく振り、1ノーツ目（1.01秒）以降は小さく振る
+    const introFrames = [
+      frame(0, 170, 0),
+      frame(0.5, -170, 0),
+      frame(1.5, 60, 0),
+      frame(2, -60, 0),
+    ];
+    const guideRange = swingGuideRange(notes, { start: 0, end: 12 });
+    if (!guideRange) throw new Error("guideRange is null");
+    // 1ノーツ目を斬る前は表示されない
+    expect(
+      computeSwingAngleRange(introFrames, "left", guideRange, 1.0),
+    ).toBeNull();
+    // 斬った後は、イントロの ±170° を含まない限界になる
+    const stats = computeSwingAngleRange(introFrames, "left", guideRange, 2);
+    expect(stats?.maxDeg).toBeCloseTo(60);
+    expect(stats?.minDeg).toBeCloseTo(-60);
+    expect(stats?.upMedianDeg).toBeCloseTo(60);
+    expect(stats?.downMedianDeg).toBeCloseTo(-60);
   });
 });
 

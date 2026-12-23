@@ -20,8 +20,14 @@ import { SaberCanvas } from "./SaberCanvas";
 import { SABER_VIEWS, type SaberView } from "../lib/viewProjection";
 import {
   SWING_GUIDE_MODES,
+  swingGuideRange,
   type SwingGuideMode,
 } from "../lib/swingAngle";
+import {
+  estimateRotationPivot,
+  formatHeadRelativeCoords,
+  handPositionAt,
+} from "../lib/swingPivot";
 import { SABER_COLORS } from "./saberColors";
 import { formatTime } from "./formatTime";
 import { TimelineSeekbar } from "./TimelineSeekbar";
@@ -76,6 +82,58 @@ export const ComparisonView = ({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [range, setRange] = useState<TimeRange>({ start: 0, end: duration });
+  // ガイド線の集計区間は A/B それぞれ、選択区間内の最初のノート判定時刻
+  // 以降に限る（1ノーツ目を斬るまでは表示せず、イントロ中の振りも
+  // 集計に入れない）。区間内にノートが無ければ null で表示しない
+  const guideRangeA = useMemo(
+    () => swingGuideRange(replayA.notes, range),
+    [replayA, range],
+  );
+  const guideRangeB = useMemo(
+    () => swingGuideRange(replayB.notes, range),
+    [replayB, range],
+  );
+  // 回転支点の推定と手位置（頭基準相対）。ガイド線と同じく、区間内の
+  // 最初のノートを斬る前は支点を表示しない。再生に追随して更新するが、
+  // 毎フレーム再推定しないよう再生時点は 0.1 秒単位に丸める
+  // （SaberCanvas のガイド線集計と同じバケット）
+  const pivotBucket = Math.floor(time * 10) / 10;
+  const pivots = useMemo(
+    () => ({
+      A: {
+        left: estimateRotationPivot(framesA, "left", guideRangeA, pivotBucket),
+        right: estimateRotationPivot(
+          framesA,
+          "right",
+          guideRangeA,
+          pivotBucket,
+        ),
+      },
+      B: {
+        left: estimateRotationPivot(framesB, "left", guideRangeB, pivotBucket),
+        right: estimateRotationPivot(
+          framesB,
+          "right",
+          guideRangeB,
+          pivotBucket,
+        ),
+      },
+    }),
+    [framesA, framesB, guideRangeA, guideRangeB, pivotBucket],
+  );
+  const handPositions = useMemo(
+    () => ({
+      A: {
+        left: handPositionAt(framesA, "left", time),
+        right: handPositionAt(framesA, "right", time),
+      },
+      B: {
+        left: handPositionAt(framesB, "left", time),
+        right: handPositionAt(framesB, "right", time),
+      },
+    }),
+    [framesA, framesB, time],
+  );
 
   // 再生状態の初期化は親が key で再マウントして行う
   const playbackRef = useRef({ time, range, speed });
@@ -282,7 +340,9 @@ export const ComparisonView = ({
         time={time}
         view={view}
         guideMode={guideMode}
-        range={range}
+        guideRangeA={guideRangeA}
+        guideRangeB={guideRangeB}
+        pivots={pivots}
         ariaLabel={
           view === "front"
             ? t("replay.compare.canvasLabel")
@@ -294,6 +354,51 @@ export const ComparisonView = ({
           ? t("replay.compare.laneNote")
           : t("replay.compare.sideNote")}
       </Typography>
+      <Box data-testid="pivot-coords" sx={{ mt: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          {t("replay.compare.pivotTitle")}
+        </Typography>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{ flexWrap: "wrap", gap: 0.5, mt: 0.5 }}
+        >
+          {(["A", "B"] as const).flatMap((player) =>
+            (["left", "right"] as const).map((hand) => {
+              const pivot = pivots[player][hand];
+              const handPosition = handPositions[player][hand];
+              return (
+                <Typography
+                  key={`${player}-${hand}`}
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontVariantNumeric: "tabular-nums" }}
+                >
+                  {player}
+                  {hand === "left"
+                    ? t("replay.compare.legendLeft")
+                    : t("replay.compare.legendRight")}{" "}
+                  {t("replay.compare.pivotLabel")}{" "}
+                  {pivot
+                    ? formatHeadRelativeCoords(pivot)
+                    : t("replay.compare.pivotNone")}{" "}
+                  / {t("replay.compare.handLabel")}{" "}
+                  {handPosition
+                    ? formatHeadRelativeCoords(handPosition)
+                    : t("replay.compare.pivotNone")}
+                </Typography>
+              );
+            }),
+          )}
+        </Stack>
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ display: "block", mt: 0.5 }}
+        >
+          {t("replay.compare.pivotNote")}
+        </Typography>
+      </Box>
 
       <Box sx={{ mt: 2 }}>
         <TimelineSeekbar
