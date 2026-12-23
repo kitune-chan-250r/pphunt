@@ -3,7 +3,7 @@ import { Box, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { NoteEvent } from "../lib/datReplay";
 import type { TimeRange } from "../lib/replayAnalysis";
-import { formatTime } from "./formatTime";
+import { formatTime } from "../lib/formatTime";
 
 export interface TimelineSeekbarProps {
   duration: number;

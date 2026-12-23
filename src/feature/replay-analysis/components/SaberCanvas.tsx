@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, useTheme } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { Pose, Quaternion, Vector3 } from "../lib/datReplay";
-import { SABER_COLORS } from "./saberColors";
+import { SABER_COLORS } from "../lib/saberColors";
 import {
   rotateVector,
   saberTipPosition,

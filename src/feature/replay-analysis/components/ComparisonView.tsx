@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import {
   Alert,
   Box,
@@ -10,28 +10,21 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { ReplayData } from "../lib/datReplay";
-import {
-  computeMetrics,
-  resampleFrames,
-  type TimeRange,
-} from "../lib/replayAnalysis";
+import { computeMetrics, resampleFrames } from "../lib/replayAnalysis";
 import type { PlayerScoreInfo, ReplayPlayer } from "../lib/replayApi";
 import { SaberCanvas } from "./SaberCanvas";
-import { SABER_VIEWS, type SaberView } from "../lib/viewProjection";
-import {
-  SWING_GUIDE_MODES,
-  swingGuideRange,
-  type SwingGuideMode,
-} from "../lib/swingAngle";
+import { SABER_VIEWS } from "../lib/viewProjection";
+import { SWING_GUIDE_MODES, swingGuideRange } from "../lib/swingAngle";
 import {
   estimateRotationPivot,
   formatHeadRelativeCoords,
   handPositionAt,
 } from "../lib/swingPivot";
-import { SABER_COLORS } from "./saberColors";
-import { formatTime } from "./formatTime";
+import { SABER_COLORS } from "../lib/saberColors";
+import { formatTime } from "../lib/formatTime";
 import { TimelineSeekbar } from "./TimelineSeekbar";
 import { MetricsPanel } from "./MetricsPanel";
+import { useReplayPlayback } from "../hooks/useReplayPlayback";
 
 export interface ComparisonViewProps {
   replayA: ReplayData;
@@ -56,6 +49,7 @@ const replayDuration = (replay: ReplayData): number =>
 /**
  * 比較ビュー本体: シークバー（区間選択）＋振り方Canvas（正面/横切替、区間ループ再生）＋
  * 数値パネル。区間を変更すると数値指標もその区間で再計算される。
+ * 再生制御の状態は useReplayPlayback が持つ。
  */
 export const ComparisonView = ({
   replayA,
@@ -76,12 +70,27 @@ export const ComparisonView = ({
   const framesA = useMemo(() => resampleFrames(replayA.frames), [replayA]);
   const framesB = useMemo(() => resampleFrames(replayB.frames), [replayB]);
 
-  const [view, setView] = useState<SaberView>("front");
-  const [guideMode, setGuideMode] = useState<SwingGuideMode>("range");
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<number>(1);
-  const [range, setRange] = useState<TimeRange>({ start: 0, end: duration });
+  // 再生制御（時刻・再生/一時停止・速度・区間・視点・ガイドモード）は
+  // useReplayPlayback が持ち、このコンポーネントは描画と
+  // props からの派生計算（ガイド区間・支点・指標・警告）のみを担う
+  const {
+    view,
+    setView,
+    guideMode,
+    setGuideMode,
+    time,
+    seek,
+    playing,
+    togglePlaying,
+    speed,
+    setSpeed,
+    range,
+    changeRange,
+    markRangeStart,
+    markRangeEnd,
+    resetRange,
+    metricsRange,
+  } = useReplayPlayback(duration);
   // ガイド線の集計区間は A/B それぞれ、選択区間内の最初のノート判定時刻
   // 以降に限る（1ノーツ目を斬るまでは表示せず、イントロ中の振りも
   // 集計に入れない）。区間内にノートが無ければ null で表示しない
@@ -134,50 +143,6 @@ export const ComparisonView = ({
     }),
     [framesA, framesB, time],
   );
-
-  // 再生状態の初期化は親が key で再マウントして行う
-  const playbackRef = useRef({ time, range, speed });
-  useEffect(() => {
-    playbackRef.current = { time, range, speed };
-  });
-
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    let lastTimestamp: number | null = null;
-    const tick = (timestamp: number) => {
-      if (lastTimestamp !== null) {
-        const { time: current, range: currentRange, speed: currentSpeed } =
-          playbackRef.current;
-        // タブ復帰などで rAF が止まっていた場合に再生位置が跳ばないよう
-        // 1 フレームの進みを 0.1 秒でクランプする
-        const delta =
-          Math.min((timestamp - lastTimestamp) / 1000, 0.1) * currentSpeed;
-        const rangeLength = Math.max(0.01, currentRange.end - currentRange.start);
-        let next = current + delta;
-        if (next > currentRange.end) {
-          // 区間ループ再生
-          next =
-            currentRange.start + ((next - currentRange.end) % rangeLength);
-        }
-        setTime(next);
-      }
-      lastTimestamp = timestamp;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing]);
-
-  // 区間ドラッグ中の再計算で固まらないよう、指標は少し遅れて追随させる
-  const [metricsRange, setMetricsRange] = useState<TimeRange>({
-    start: 0,
-    end: duration,
-  });
-  useEffect(() => {
-    const timer = setTimeout(() => setMetricsRange(range), 250);
-    return () => clearTimeout(timer);
-  }, [range]);
 
   const metrics = useMemo(() => {
     const isFullRange =
@@ -407,8 +372,8 @@ export const ComparisonView = ({
           range={range}
           notesA={replayA.notes}
           notesB={replayB.notes}
-          onSeek={setTime}
-          onRangeChange={setRange}
+          onSeek={seek}
+          onRangeChange={changeRange}
           ariaLabel={t("replay.compare.seekbarLabel")}
         />
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -423,12 +388,7 @@ export const ComparisonView = ({
       >
         <Button
           variant="contained"
-          onClick={() => {
-            if (!playing && (time < range.start || time > range.end)) {
-              setTime(range.start);
-            }
-            setPlaying((current) => !current);
-          }}
+          onClick={togglePlaying}
         >
           {playing ? t("replay.compare.pause") : t("replay.compare.play")}
         </Button>
@@ -466,31 +426,21 @@ export const ComparisonView = ({
         <Button
           size="small"
           variant="outlined"
-          onClick={() =>
-            setRange((current) => ({
-              start: Math.min(time, current.end - 0.25),
-              end: current.end,
-            }))
-          }
+          onClick={markRangeStart}
         >
           {t("replay.compare.setRangeStart")}
         </Button>
         <Button
           size="small"
           variant="outlined"
-          onClick={() =>
-            setRange((current) => ({
-              start: current.start,
-              end: Math.max(time, current.start + 0.25),
-            }))
-          }
+          onClick={markRangeEnd}
         >
           {t("replay.compare.setRangeEnd")}
         </Button>
         <Button
           size="small"
           variant="outlined"
-          onClick={() => setRange({ start: 0, end: duration })}
+          onClick={resetRange}
         >
           {t("replay.compare.resetRange")}
         </Button>
