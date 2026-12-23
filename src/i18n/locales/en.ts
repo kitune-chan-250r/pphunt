@@ -104,8 +104,11 @@ const en = {
       viewLabel: "Viewpoint",
       viewFront: "Front",
       viewSide: "Side",
+      guideModeLabel: "Guide lines",
+      guideRange: "Max / min",
+      guideMedian: "Median",
       sideNote:
-        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap. The vertical bars on the left show how high and low each saber tip has swung within the selected range up to the current playback time (top = max, bottom = min, tick = median, head-relative, in metres), in the order A-left / A-right / B-left / B-right.",
+        "Side view: the right side of the screen is forward (where notes come from), the left is backward, and vertical is height. The head is drawn fixed at the origin. Left and right hands may overlap. The straight lines are guides showing the highest angle each saber has swung up to and the lowest angle it has swung down to within the selected range up to the current playback time, with the angle at the end of each line (0° = horizontal forward, positive = upward, +90° = straight up, -90° = straight down). Switching to Median makes the median line primary, with max/min shown faintly. Left hand = red, right hand = blue; A = solid, B = translucent dashed.",
       legend: "Legend",
       legendA: "A (solid)",
       legendB: "B (translucent, dashed)",
@@ -119,10 +122,7 @@ const en = {
       legendRight: "Right hand",
       canvasLabel: "Front view of both players' sabers",
       canvasLabelSide:
-        "Side view of both players' sabers (right is forward). The vertical bars on the left show each saber tip's vertical swing range within the selected range up to the current playback time (max, median, min)",
-      swingRangeTitle: "Swing range",
-      swingRangeLeft: "L",
-      swingRangeRight: "R",
+        "Side view of both players' sabers (right is forward). The straight lines guide the highest and lowest swing angles within the selected range up to the current playback time, with angles at their ends",
       seekbarLabel: "Playback position and selected range",
       timelineNote:
         "Bars = A's note density, thick line = B's (bombs excluded); red marks on top = A's misses/bad cuts, bottom = B's. Click to seek, drag the end handles to select a range. Keyboard: ←/→ to seek (Shift = 5 s), Alt+←/→ adjusts range start, Ctrl+←/→ adjusts range end.",
