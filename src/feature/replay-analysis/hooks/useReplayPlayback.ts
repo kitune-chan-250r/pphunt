@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { TimeRange } from "../lib/replayAnalysis";
 import type { SaberView } from "../lib/viewProjection";
-import type { SwingGuideMode } from "../lib/swingAngle";
 
 export interface ReplayPlaybackInterface {
   /** 視点（正面/横）。 */
   view: SaberView;
   setView: (view: SaberView) => void;
-  /** 横視点のガイド線モード。 */
-  guideMode: SwingGuideMode;
-  setGuideMode: (guideMode: SwingGuideMode) => void;
   /** 現在の再生時刻（秒）。 */
   time: number;
   seek: (time: number) => void;
@@ -35,14 +31,13 @@ export interface ReplayPlaybackInterface {
 
 /**
  * 比較ビューの再生制御（現在時刻・再生/一時停止・速度・区間ループ・
- * 視点・ガイドモード）。初期化は親が key で再マウントして行う前提で、
+ * 視点）。初期化は親が key で再マウントして行う前提で、
  * duration はマウント時点の値で初期区間を決める。
  */
 export const useReplayPlayback = (
   duration: number,
 ): ReplayPlaybackInterface => {
   const [view, setView] = useState<SaberView>("back");
-  const [guideMode, setGuideMode] = useState<SwingGuideMode>("range");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -127,8 +122,6 @@ export const useReplayPlayback = (
   return {
     view,
     setView,
-    guideMode,
-    setGuideMode,
     time,
     seek,
     playing,
