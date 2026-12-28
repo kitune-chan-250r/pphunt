@@ -341,7 +341,68 @@ interface MockReplayOptions {
   onlyLawless?: boolean;
   /** 難易度一覧を空配列で返す。 */
   emptyDifficulties?: boolean;
+  /** 曲音声入り譜面 zip を downloadURL から返せるようにする。 */
+  withSongZip?: boolean;
+  /** zip 内の音声をデコード不能なデータにする。 */
+  brokenSongAudio?: boolean;
 }
+
+/** 無圧縮エントリだけの最小 ZIP（曲音声取得のモック用）。 */
+const buildStoredZip = (
+  files: { name: string; data: Buffer }[],
+): Buffer => {
+  const localParts: Buffer[] = [];
+  const centralParts: Buffer[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = Buffer.from(file.name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt32LE(file.data.byteLength, 18);
+    local.writeUInt32LE(file.data.byteLength, 22);
+    local.writeUInt16LE(name.byteLength, 26);
+    localParts.push(local, name, file.data);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt32LE(file.data.byteLength, 20);
+    central.writeUInt32LE(file.data.byteLength, 24);
+    central.writeUInt16LE(name.byteLength, 28);
+    central.writeUInt32LE(offset, 42);
+    centralParts.push(central, name);
+    offset += 30 + name.byteLength + file.data.byteLength;
+  }
+  const centralSize = centralParts.reduce(
+    (total, part) => total + part.byteLength,
+    0,
+  );
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...localParts, ...centralParts, eocd]);
+};
+
+/** 8秒の無音 WAV（曲音声の代わり）。 */
+const buildSilentWav = (): Buffer => {
+  const sampleRate = 8000;
+  const dataSize = sampleRate * 8;
+  const wav = Buffer.alloc(44 + dataSize, 0x80);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + dataSize, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataSize, 40);
+  return wav;
+};
 
 const mockReplayApis = async (page: Page, options: MockReplayOptions = {}) => {
   let difficultiesAttempts = 0;
@@ -385,10 +446,47 @@ const mockReplayApis = async (page: Page, options: MockReplayOptions = {}) => {
           levelAuthorName: "Test Mapper",
           bpm: 180,
         },
-        versions: [{ hash: MAP_HASH, coverURL: "", diffs: [] }],
+        versions: [
+          {
+            hash: MAP_HASH,
+            coverURL: "",
+            diffs: [],
+            ...(options.withSongZip
+              ? {
+                  downloadURL:
+                    "https://r2cdn.beatsaver.com/test-song.zip",
+                }
+              : {}),
+          },
+        ],
       }),
     });
   });
+
+  if (options.withSongZip) {
+    await page.route("**/test-song.zip", async (route) => {
+      await route.fulfill({
+        contentType: "application/zip",
+        body: buildStoredZip([
+          {
+            name: "Info.dat",
+            data: Buffer.from(
+              JSON.stringify({
+                _songFilename: "song.wav",
+                _songTimeOffset: 0,
+              }),
+            ),
+          },
+          {
+            name: "song.wav",
+            data: options.brokenSongAudio
+              ? Buffer.from("this is not audio data")
+              : buildSilentWav(),
+          },
+        ]),
+      });
+    });
+  }
 
   await page.route("**/api/scoresaber/api/v2/**", async (route) => {
     const url = new URL(route.request().url());
@@ -884,6 +982,71 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(page.getByRole("button", { name: "解析開始" })).toBeEnabled();
   });
 
+  test("曲音声を取得できると音量UIが有効になり、ミュート切替できる", async ({
+    page,
+  }) => {
+    await mockReplayApis(page, { withSongZip: true });
+    const startButton = await gotoReadyToStart(page);
+    await startButton.click();
+    await expect(page.getByTestId("comparison-view")).toBeVisible();
+
+    const volume = page.getByRole("slider", { name: "曲の音量" });
+    await expect(volume).toBeEnabled();
+    const muteButton = page.getByRole("button", { name: "曲をミュート" });
+    await expect(muteButton).toBeEnabled();
+    await muteButton.click();
+    await expect(
+      page.getByRole("button", { name: "曲のミュートを解除" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // 再生しても画面が壊れず時刻が進む（音声同期の経路を通す）
+    const timeBeforePlay = await page
+      .getByTestId("playback-time")
+      .textContent();
+    await page.getByRole("button", { name: "再生", exact: true }).click();
+    await expect
+      .poll(async () => page.getByTestId("playback-time").textContent())
+      .not.toBe(timeBeforePlay);
+    await page.getByRole("button", { name: "一時停止" }).click();
+  });
+
+  test("曲音声を取得できない場合は音量UIが無効で無音再生を継続する", async ({
+    page,
+  }) => {
+    await mockReplayApis(page);
+    const startButton = await gotoReadyToStart(page);
+    await startButton.click();
+    await expect(page.getByTestId("comparison-view")).toBeVisible();
+
+    await expect(page.getByRole("slider", { name: "曲の音量" })).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "曲をミュート" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "再生", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "一時停止" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "一時停止" }).click();
+  });
+
+  test("音声がデコード不能な場合は音量UIが無効になる", async ({ page }) => {
+    await mockReplayApis(page, { withSongZip: true, brokenSongAudio: true });
+    const startButton = await gotoReadyToStart(page);
+    await startButton.click();
+    await expect(page.getByTestId("comparison-view")).toBeVisible();
+
+    // error イベントで unavailable に落ち、ready 表示のまま無音にならない
+    await expect(page.getByRole("slider", { name: "曲の音量" })).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "曲をミュート" }),
+    ).toBeDisabled();
+    await page.getByRole("button", { name: "再生", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "一時停止" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "一時停止" }).click();
+  });
+
   test("リプレイが無い側があると解析開始できない", async ({ page }) => {
     await mockReplayApis(page);
     await page.goto("/replay");
@@ -1065,7 +1228,8 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       `/replay?a=player-a&b=player-b&hash=${MAP_HASH}&diff=9&mode=SoloStandard`,
     );
     const startButton = page.getByRole("button", { name: "解析開始" });
-    await expect(startButton).toBeEnabled();
+    // 共有クライアントのペーシングで確認が遅れることがある（gotoReadyToStart と同じ）
+    await expect(startButton).toBeEnabled({ timeout: 15_000 });
     await startButton.click();
     const comparison = page.getByTestId("comparison-view");
     await expect(comparison).toBeVisible();
