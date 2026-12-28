@@ -49,6 +49,8 @@ export interface ScoreCheck {
 
 export interface AnalysisResult {
   key: string;
+  /** 解析対象の譜面 hash（曲音声の取得に使う）。 */
+  hash: string;
   replayA: ReplayData;
   replayB: ReplayData;
   playerA: ReplayPlayer;
@@ -730,6 +732,7 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
       });
       setResult({
         key: `${keyA}|${keyB}`,
+        hash: hash ?? "",
         replayA,
         replayB,
         playerA,
