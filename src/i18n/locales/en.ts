@@ -113,9 +113,6 @@ const en = {
       viewLabel: "Viewpoint",
       viewBack: "Back view",
       viewSide: "Side view",
-      guideModeLabel: "Guide lines",
-      guideRange: "Max / min",
-      guideMedian: "Up/down median",
       pivotTitle: "× pivot (estimated) / hand (platform origin)",
       pivotLabel: "pivot",
       handLabel: "hand",
@@ -123,7 +120,7 @@ const en = {
       pivotNote:
         "Yellow × = rotation pivot (estimated), yellow dot = elbow (estimated). Head, hands and blades are measured; shoulders, elbows, pelvis and legs are estimated. Coordinates use the platform origin (x = right, y = up from floor 0, z = forward from judgment plane 0, m), including stance offset. The out-of-plane coordinate reuses the hand position.",
       sideNote:
-        "Straight lines are swing-angle guides (0° = horizontal forward, positive = up): max/min, or up/down medians (median of equally spaced samples, weighted by time spent at each angle), from the first note in the range up to the playback time.",
+        "Straight lines are swing-angle guides (0° = horizontal forward, positive = up): max/min from the first note in the range up to the playback time.",
       legend: "Legend",
       legendA: "A (solid)",
       legendB: "B (translucent, dashed)",

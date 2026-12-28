@@ -704,10 +704,13 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     const pivotCoords = page.getByTestId("pivot-coords");
     await expect(pivotCoords).toContainText("支点（推定）");
     await expect(pivotCoords).toContainText("推定不可");
-    // ガイドモード切替も記号ボタン（aria-labelで操作）
+    // ガイド線は最大・最小のみ常時表示で、切替ボタンは無い（仕様変更）
     await expect(
       page.getByRole("button", { name: "最大・最小", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "上下中央値", exact: true }),
+    ).toHaveCount(0);
     const seekbarEarly = page.getByTestId("timeline-seekbar");
     await seekbarEarly.scrollIntoViewIfNeeded();
     const earlyBox = await seekbarEarly.boundingBox();
@@ -828,29 +831,14 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     );
     await expect(pivotCoords).toContainText("(x ");
     await expect(pivotCoords).toContainText("支点");
-    await expect(canvas).toHaveAttribute("data-guide-mode", "range");
-    // ガイド線を上下中央値モードに切り替えると、振り上げ中央値/
-    // 振り下げ中央値の表示になり、最大・最小とは値が変わる
-    const rangeAngles = await canvas.getAttribute("data-swing-angles");
-    await page.getByRole("button", { name: "上下中央値", exact: true }).click();
+    // ガイド線は最大・最小のみ常時表示で、上下中央値への切替ボタンは無い
+    // （仕様変更: 切替廃止）
     await expect(
       page.getByRole("button", { name: "上下中央値", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas).toHaveAttribute("data-guide-mode", "median");
-    await expect(canvas).toHaveAttribute(
-      "data-swing-angles",
-      /AL:[+-]\d+°\/[+-]\d+°/,
-    );
-    await expect
-      .poll(async () => canvas.getAttribute("data-swing-angles"))
-      .not.toBe(rangeAngles);
+    ).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "上下中央値", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await page
-      .getByRole("button", { name: "最大・最小", exact: true })
-      .click();
-    await expect(canvas).toHaveAttribute("data-guide-mode", "range");
+      page.getByRole("button", { name: "最大・最小", exact: true }),
+    ).toHaveCount(0);
     await expect(canvas).toHaveAttribute(
       "data-swing-angles",
       /AL:[+-]\d+°\/[+-]\d+°/,
@@ -1068,7 +1056,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     ).toBeDisabled();
   });
 
-  test("警告が4件重なっても1280x800で比較ビューがパネル外へ溢れない", async ({
+  test("警告が4件重なっても1280x800でステージが溢れず、指標はCanvas下にある", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -1082,8 +1070,10 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     const comparison = page.getByTestId("comparison-view");
     await expect(comparison).toBeVisible();
     // 実データでは最大4件の警告が重なり得る。既存の警告（モディファイア
-    // 相違）を複製して4件状態を再現し、溢れを検証する
-    const result = await comparison.evaluate((el) => {
+    // 相違）を複製して4件状態を再現し、ステージの溢れを検証する
+    // （指標パネルは常時ステージの下にあり、スクロールで見る）
+    const stage = page.getByTestId("comparison-stage");
+    const result = await stage.evaluate((el) => {
       const alerts = el.querySelectorAll(".MuiAlert-root");
       const first = alerts[0];
       for (let i = alerts.length; i < 4 && first; i += 1) {
@@ -1110,6 +1100,18 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     expect(result.scrollHeight).toBeLessThanOrEqual(result.clientHeight + 1);
     expect(result.canvasBottom).toBeLessThanOrEqual(result.viewBottom + 1);
     expect(result.resetBottom).toBeLessThanOrEqual(result.viewBottom + 1);
+    // 指標パネルは画面サイズによらずCanvas（ステージ）の下にある
+    const stageBox = await stage.boundingBox();
+    const metricsBox = await page
+      .getByTestId("comparison-metrics")
+      .boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(metricsBox).not.toBeNull();
+    if (stageBox && metricsBox) {
+      expect(metricsBox.y).toBeGreaterThanOrEqual(
+        stageBox.y + stageBox.height - 1,
+      );
+    }
   });
 
   test("難易度一覧が空配列でも選択不可と表示され難易度を選べない", async ({

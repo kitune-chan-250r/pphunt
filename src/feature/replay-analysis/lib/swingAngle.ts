@@ -9,8 +9,7 @@ import {
  * 横視点の振り角度ガイド線用の集計。
  * 選択区間のうち現在の再生時点までに経過した部分
  * （区間開始〜min(現在時刻, 区間終了)）について、セイバー刃方向が
- * 横視点平面（z: 前方、y: 上）で達した角度の最大・最小と、
- * 振り上げ側／振り下げ側それぞれの中央値を求める。
+ * 横視点平面（z: 前方、y: 上）で達した角度の最大・最小を求める。
  * 再生が進むにつれて対象が広がる「再生時点でどこまで振っていたか」の値。
  *
  * 角度の定義: 水平前方（+z）を 0°、上向きを正とする。
@@ -19,20 +18,6 @@ import {
 export interface SwingAngleStats {
   /** 最も振り上げた刃方向の角度（度、-180〜180）。 */
   maxDeg: number;
-  /**
-   * 振り上げ側（角度 > 0 のサンプル）の中央値（度、0〜180）。
-   * 等間隔（120Hz）にリサンプルしたサンプルの中央値なので、
-   * 振り上げ側の角度に費やした時間で重み付けした値になる。
-   * 振り上げ側サンプルが無ければ null。
-   */
-  upMedianDeg: number | null;
-  /**
-   * 振り下げ側（角度 < 0 のサンプル）の中央値（度、-180〜0）。
-   * 等間隔（120Hz）にリサンプルしたサンプルの中央値なので、
-   * 振り下げ側の角度に費やした時間で重み付けした値になる。
-   * 振り下げ側サンプルが無ければ null。
-   */
-  downMedianDeg: number | null;
   /** 最も振り下げた刃方向の角度（度、-180〜180）。 */
   minDeg: number;
   /** 集計に使ったサンプル数。 */
@@ -116,8 +101,7 @@ export const bladeAngleDeg = (pose: Pose): number | null => {
 };
 
 /**
- * 区間開始〜再生時点までの刃方向角度の最大・最小と、振り上げ側／
- * 振り下げ側それぞれの中央値を集計する。
+ * 区間開始〜再生時点までの刃方向角度の最大・最小を集計する。
  * 対象サンプルが無ければ null。欠測ギャップ内にはリサンプル済み
  * フレームが存在しないため、ギャップ期間は自然に除外される
  * （ギャップ前後の実サンプルは含む）。
@@ -125,18 +109,6 @@ export const bladeAngleDeg = (pose: Pose): number | null => {
  * ±180°（後方）付近では角度が不連続になるが、最大・最小は実際に
  * 達した方向そのものなので、ガイド線の向きとしては正しい
  * （後方上向き +170° と後方下向き -170° はどちらも後方を指す）。
- *
- * 中央値は全体で1つ取らず、水平前方 0° を境界に振り上げ側（> 0）と
- * 振り下げ側（< 0）に分けてそれぞれ取る。サンプルは等間隔
- * （120Hz）にリサンプルされているため、これは各角度に費やした
- * 時間で重み付けした中央値であり、短時間だけ達した大きな角度
- * （最大・最小）とは異なる値を示す。
- * 分割により各側の値域は (0, 180] と [-180, 0) に収まり、
- * ±180° の不連続をまたがないため、側ごとの通常の中央値で正しい。
- * 後方に集中した分布 {170, 175, -175, -170} では、振り上げ側中央値
- * +172.5°・振り下げ側中央値 -172.5° となり、どちらも後方を指す
- * （全体で1つの中央値を取ると真逆の 0° になり得た）。
- * 角度ちょうど 0° のサンプルはどちらの側にも含めない。
  */
 export const computeSwingAngleRange = (
   frames: readonly ResampledFrame[],
@@ -157,37 +129,21 @@ export const computeSwingAngleRange = (
       high = mid;
     }
   }
-  const angles: number[] = [];
+  let maxDeg = -Infinity;
+  let minDeg = Infinity;
+  let sampleCount = 0;
   for (let i = low; i < frames.length; i += 1) {
     const frame = frames[i];
     if (frame.time > end) break;
     const pose = hand === "left" ? frame.leftHand : frame.rightHand;
     const angle = bladeAngleDeg(pose);
     if (angle === null) continue;
-    angles.push(angle);
+    if (angle > maxDeg) maxDeg = angle;
+    if (angle < minDeg) minDeg = angle;
+    sampleCount += 1;
   }
-  if (angles.length === 0) return null;
-  angles.sort((a, b) => a - b);
-  // 振り上げ側（> 0）と振り下げ側（< 0）に分けて中央値を取る。
-  // ソート済みなので各側も昇順のまま切り出せる
-  const downAngles = angles.filter((angle) => angle < 0);
-  const upAngles = angles.filter((angle) => angle > 0);
-  return {
-    maxDeg: angles[angles.length - 1],
-    upMedianDeg: medianOfSorted(upAngles),
-    downMedianDeg: medianOfSorted(downAngles),
-    minDeg: angles[0],
-    sampleCount: angles.length,
-  };
-};
-
-/** 昇順ソート済み配列の中央値。空なら null。 */
-const medianOfSorted = (sorted: readonly number[]): number | null => {
-  if (sorted.length === 0) return null;
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? sorted[mid]
-    : (sorted[mid - 1] + sorted[mid]) / 2;
+  if (sampleCount === 0) return null;
+  return { maxDeg, minDeg, sampleCount };
 };
 
 /**
@@ -200,15 +156,3 @@ export const formatSwingAngle = (deg: number): string => {
   return `${normalized >= 0 ? "+" : ""}${normalized}°`;
 };
 
-/**
- * ガイド線の表示モード。
- * - range: 最大角度・最小角度の2本（既定）
- * - median: 振り上げ側中央値・振り下げ側中央値の2本
- *   （等間隔サンプルの中央値＝各角度に費やした時間で重み付けした値）
- */
-export type SwingGuideMode = "range" | "median";
-
-export const SWING_GUIDE_MODES: readonly SwingGuideMode[] = [
-  "range",
-  "median",
-];
