@@ -14,12 +14,12 @@ const ja = {
     guide: "PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方",
     examples: "順位帯別の分析事例",
     replayAnalysis: "PPHunt Replay Analysis",
+    topLink: "PPHunt トップページへ",
   },
   replay: {
     title: "PPHunt Replay Analysis",
     description:
       "2人のプレイヤーのリプレイからセイバーの振り方を比較します。自分（A）と上位プレイヤー（B）を選び、区間を選んで軌跡と数値指標を見比べられます。",
-    backToTop: "トップページへ戻る",
     form: {
       playerAHeading: "① プレイヤーA（自分）",
       playerBHeading: "④ プレイヤーB（比較相手）",
