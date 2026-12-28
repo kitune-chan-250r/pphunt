@@ -41,7 +41,7 @@ export interface ReplayPlaybackInterface {
 export const useReplayPlayback = (
   duration: number,
 ): ReplayPlaybackInterface => {
-  const [view, setView] = useState<SaberView>("front");
+  const [view, setView] = useState<SaberView>("back");
   const [guideMode, setGuideMode] = useState<SwingGuideMode>("range");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);

@@ -79,7 +79,7 @@ const DIRECTION_ARROWS = ["↑", "↓", "←", "→", "↖", "↗", "↙", "↘"
  * 差分の色は「B の方が良い」場合に緑、「A の方が良い」場合に赤
  * （タイミング平均など良し悪しを判定できない指標は色なし）。
  * 推定スコア・精度系は good ノートのみの平均である旨は
- * ページ側の注記（replay.metrics.note）で明示する。
+ * 見出し横の ⓘ Tooltip（replay.metrics.note）で明示する。
  * 再生中の 60fps 再レンダーに巻き込まれないよう memo 化する。
  */
 export const MetricsPanel = memo(function MetricsPanel({

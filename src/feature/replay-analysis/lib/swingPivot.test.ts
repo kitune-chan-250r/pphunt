@@ -3,7 +3,7 @@ import type { Pose } from "./datReplay";
 import type { ResampledFrame } from "./replayAnalysis";
 import {
   estimateRotationPivot,
-  formatHeadRelativeCoords,
+  formatPlatformCoords,
   handPositionAt,
 } from "./swingPivot";
 
@@ -177,15 +177,15 @@ describe("handPositionAt", () => {
   });
 });
 
-describe("formatHeadRelativeCoords", () => {
+describe("formatPlatformCoords", () => {
   it("符号付きで x/y/z を表示する", () => {
-    expect(formatHeadRelativeCoords({ x: 0.3, y: -0.4, z: 0.2 })).toBe(
+    expect(formatPlatformCoords({ x: 0.3, y: -0.4, z: 0.2 })).toBe(
       "(x +0.30, y -0.40, z +0.20) m",
     );
   });
 
   it("-0.00 にはならない", () => {
-    expect(formatHeadRelativeCoords({ x: -0.001, y: 0, z: -0.004 })).toBe(
+    expect(formatPlatformCoords({ x: -0.001, y: 0, z: -0.004 })).toBe(
       "(x +0.00, y +0.00, z +0.00) m",
     );
   });

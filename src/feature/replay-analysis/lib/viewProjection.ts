@@ -1,13 +1,15 @@
 import type { Vector3 } from "./datReplay";
 
 /**
- * 振り方プレビューの視点。
- * 座標系は頭基準相対（x: プレイヤーから見て右、y: 上、z: 前方＝ノートが
- * 来る方向）で、投影は表示側のみの変換。指標計算には影響しない。
+ * 人型再生の視点。座標系はプラットフォーム原点基準
+ * （x: プレイヤーから見て右、y: 上（床=0）、z: 前方＝ノートが来る方向、
+ * 判定面 z=0）で、投影は表示側のみの変換。指標計算には影響しない。
+ * - back（後ろ姿）: プレイヤーの背後から前方を見る。右手は画面右
+ * - side（横姿）: 横から見る。前方が画面右
  */
-export type SaberView = "front" | "side";
+export type SaberView = "back" | "side";
 
-export const SABER_VIEWS: readonly SaberView[] = ["front", "side"];
+export const SABER_VIEWS: readonly SaberView[] = ["back", "side"];
 
 /** 投影後の2D座標。u: 画面右方向、v: 画面上方向（メートル）。 */
 export interface ProjectedPoint {
@@ -15,24 +17,19 @@ export interface ProjectedPoint {
   v: number;
 }
 
-/**
- * 頭基準相対座標を視点ごとの2D投影に変換する。
- * - front（正面）: u=x（右）、v=y（上）。左右はプレイヤー視点
- * - side（横）: u=z（前方を画面右）、v=y（上）。奥行き方向の振りが見える
- */
 export const projectPoint = (
   view: SaberView,
   point: Vector3,
 ): ProjectedPoint => {
   switch (view) {
-    case "front":
+    case "back":
       return { u: point.x, v: point.y };
     case "side":
       return { u: point.z, v: point.y };
   }
 };
 
-/** 視点ごとの描画範囲（投影座標、メートル）。 */
+/** 視点ごとの描画範囲（投影座標、メートル）。床 y=0 を下端に含める。 */
 export interface ViewBounds {
   uMin: number;
   uMax: number;
@@ -41,8 +38,8 @@ export interface ViewBounds {
 }
 
 export const VIEW_BOUNDS: Record<SaberView, ViewBounds> = {
-  // 正面: 左右 ±1.85m、上下 ±1.5m（従来の正面図と同じ）
-  front: { uMin: -1.85, uMax: 1.85, vMin: -1.5, vMax: 1.5 },
-  // 横: 後方 -1.4m 〜 前方 2.0m（手の前方位置＋刃長1.0mを収める）、上下 ±1.5m
-  side: { uMin: -1.4, uMax: 2.0, vMin: -1.5, vMax: 1.5 },
+  // 後ろ姿: 左右 ±1.6m（レーン ±0.9m＋刃の振れ）、床 0 〜 2.7m（刃先の上振り）
+  back: { uMin: -1.6, uMax: 1.6, vMin: -0.08, vMax: 2.7 },
+  // 横姿: 後方 -1.0m 〜 前方 2.3m（手の前方位置＋刃長1.0m＋接近ノート）、床 0 〜 2.7m
+  side: { uMin: -1.0, uMax: 2.3, vMin: -0.08, vMax: 2.7 },
 };
