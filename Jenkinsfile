@@ -118,6 +118,9 @@ pipeline {
           sh '''
             set -eu
 
+            export HOME-="$WORKSPACE/.home"
+            mkdir -p "$HOME"
+
             npx wrangler pages deploy dist \
               --project-name=pphunt \
               --branch=main
@@ -147,6 +150,9 @@ pipeline {
           sh '''
             set -eu
 
+            export HOME-="$WORKSPACE/.home"
+            mkdir -p "$HOME"
+            
             npx wrangler pages deploy dist \
               --project-name=pphunt-staging \
               --branch=proto
