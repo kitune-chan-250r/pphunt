@@ -16,7 +16,6 @@ import {
   computeSwingAngleRange,
   formatSwingAngle,
   type SwingAngleStats,
-  type SwingGuideMode,
   type SwingHand,
 } from "../lib/swingAngle";
 import {
@@ -37,8 +36,6 @@ export interface SaberCanvasProps {
   time: number;
   /** 視点（後ろ姿/横姿）。既定は後ろ姿。 */
   view?: SaberView;
-  /** 横姿ガイド線の表示モード（最大・最小 / 上下中央値）。既定は最大・最小。 */
-  guideMode?: SwingGuideMode;
   /**
    * A のガイド線集計区間（選択区間のうち、区間内の最初のノート判定時刻
    * 以降）。null なら A のガイド線は描かない。
@@ -135,7 +132,6 @@ export const SaberCanvas = ({
   feetBaseB,
   time,
   view = "back",
-  guideMode = "range",
   guideRangeA,
   guideRangeB,
   pivots,
@@ -503,12 +499,10 @@ export const SaberCanvas = ({
       if (!pose) return;
       const handPos = pose.hands[hand];
       const color = hand === "left" ? colors.left : colors.right;
-      const guideAngles: Array<number | null> =
-        guideMode === "median"
-          ? [stats.upMedianDeg, stats.downMedianDeg]
-          : stats.maxDeg === stats.minDeg
-            ? [stats.maxDeg]
-            : [stats.maxDeg, stats.minDeg];
+      const guideAngles: number[] =
+        stats.maxDeg === stats.minDeg
+          ? [stats.maxDeg]
+          : [stats.maxDeg, stats.minDeg];
       for (const deg of guideAngles) {
         if (deg === null) continue;
         const rad = (deg * Math.PI) / 180;
@@ -609,7 +603,6 @@ export const SaberCanvas = ({
     feetBaseB,
     time,
     view,
-    guideMode,
     guideRangeA,
     guideRangeB,
     pivots,
@@ -641,26 +634,12 @@ export const SaberCanvas = ({
         aria-label={ariaLabel}
         data-testid="saber-canvas"
         data-view={view}
-        data-guide-mode={swingGuides ? guideMode : ""}
         data-swing-angles={
           swingGuides
             ? swingGuides
                 .map((guide) => {
                   const key = `${guide.player}${guide.hand === "left" ? "L" : "R"}`;
                   if (!guide.stats) return `${key}:none`;
-                  if (guideMode === "median") {
-                    const up =
-                      guide.stats.upMedianDeg === null
-                        ? "none"
-                        : formatSwingAngle(guide.stats.upMedianDeg);
-                    const down =
-                      guide.stats.downMedianDeg === null
-                        ? "none"
-                        : formatSwingAngle(guide.stats.downMedianDeg);
-                    return up === "none" && down === "none"
-                      ? `${key}:none`
-                      : `${key}:${up}/${down}`;
-                  }
                   return `${key}:${formatSwingAngle(guide.stats.maxDeg)}/${formatSwingAngle(guide.stats.minDeg)}`;
                 })
                 .join(" ")

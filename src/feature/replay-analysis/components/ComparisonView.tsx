@@ -25,7 +25,7 @@ import {
 import type { PlayerScoreInfo, ReplayPlayer } from "../lib/replayApi";
 import { SaberCanvas } from "./SaberCanvas";
 import { SABER_VIEWS, type SaberView } from "../lib/viewProjection";
-import { SWING_GUIDE_MODES, swingGuideRange } from "../lib/swingAngle";
+import { swingGuideRange } from "../lib/swingAngle";
 import { formatPlatformCoords } from "../lib/swingPivot";
 import { SABER_COLORS } from "../lib/saberColors";
 import { formatTime } from "../lib/formatTime";
@@ -101,30 +101,6 @@ const RangeEndIcon = () => (
   </svg>
 );
 
-/** ガイド線モードのピクトグラム（最大・最小 / 上下中央値）。 */
-const GuideModeIcon = ({ median }: { median: boolean }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <circle cx="5" cy="12" r="1.8" fill="currentColor" />
-    {median ? (
-      <path
-        d="M5 12L19 6M5 12L19 18"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    ) : (
-      <path
-        d="M5 12L18 3M5 12L18 21"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    )}
-  </svg>
-);
-
 /**
  * 比較ビュー本体: 人型再生Canvas（後ろ姿/横姿切り替え、区間ループ再生）＋
  * フォーム比較表＋数値パネル。操作系は言葉ではなく標準的な記号で表現し、
@@ -155,8 +131,6 @@ export const ComparisonView = ({
   const {
     view,
     setView,
-    guideMode,
-    setGuideMode,
     time,
     seek,
     playing,
@@ -355,16 +329,22 @@ export const ComparisonView = ({
   );
 
   return (
-    <Box
-      data-testid="comparison-view"
-      sx={{
-        display: { lg: "flex" },
-        flexDirection: { lg: "column" },
-        height: { lg: "calc(100svh - 42px)" },
-        minHeight: { lg: 600 },
-        overflowY: { lg: "auto" },
-      }}
-    >
+    <Box data-testid="comparison-view">
+      {/*
+        ステージ（スコアボード〜再生操作）はビューポート高に収め、
+        Canvas 全体＋シークバー＋再生操作がスクロールなしで見えるようにする。
+        指標パネルは画面サイズによらず常時この下に置き、スクロールで見る。
+      */}
+      <Box
+        data-testid="comparison-stage"
+        sx={{
+          display: { lg: "flex" },
+          flexDirection: { lg: "column" },
+          height: { lg: "calc(100svh - 42px)" },
+          minHeight: { lg: 600 },
+          overflowY: { lg: "auto" },
+        }}
+      >
       <Box
         sx={{
           display: "grid",
@@ -410,25 +390,12 @@ export const ComparisonView = ({
         </Box>
       ) : null}
 
-      <Box
-        sx={{
-          display: "grid",
-          gap: { xs: 3, lg: 3.5 },
-          gridTemplateColumns: {
-            xs: "minmax(0, 1fr)",
-            lg: "minmax(0, 1fr) 520px",
-            xl: "minmax(0, 1fr) 580px",
-          },
-          alignItems: { xs: "start", lg: "stretch" },
-          flex: { lg: 1 },
-          minHeight: { lg: 0 },
-        }}
-      >
         <Box
           sx={{
             minWidth: 0,
             display: { lg: "flex" },
             flexDirection: { lg: "column" },
+            flex: { lg: 1 },
             minHeight: { lg: 0 },
           }}
         >
@@ -444,38 +411,6 @@ export const ComparisonView = ({
             >
               {SABER_VIEWS.map(viewButton)}
             </ButtonGroup>
-            {view === "side" && (
-              <ButtonGroup
-                size="small"
-                variant="outlined"
-                aria-label={t("replay.compare.guideModeLabel")}
-              >
-                {SWING_GUIDE_MODES.map((candidate) => (
-                  <Tooltip
-                    key={candidate}
-                    title={`${
-                      candidate === "range"
-                        ? t("replay.compare.guideRange")
-                        : t("replay.compare.guideMedian")
-                    }: ${t("replay.compare.sideNote")}`}
-                  >
-                    <Button
-                      aria-label={
-                        candidate === "range"
-                          ? t("replay.compare.guideRange")
-                          : t("replay.compare.guideMedian")
-                      }
-                      aria-pressed={guideMode === candidate}
-                      variant={guideMode === candidate ? "contained" : "outlined"}
-                      onClick={() => setGuideMode(candidate)}
-                      sx={{ px: 1.25, minWidth: 44 }}
-                    >
-                      <GuideModeIcon median={candidate === "median"} />
-                    </Button>
-                  </Tooltip>
-                ))}
-              </ButtonGroup>
-            )}
             <Stack
               direction="row"
               spacing={2}
@@ -531,14 +466,13 @@ export const ComparisonView = ({
             feetBaseB={feetBaseB}
             time={time}
             view={view}
-            guideMode={guideMode}
             guideRangeA={guideRangeA}
             guideRangeB={guideRangeB}
             pivots={pivots}
             ariaLabel={`${
               view === "back"
                 ? t("replay.compare.canvasLabel")
-                : t("replay.compare.canvasLabelSide")
+                : `${t("replay.compare.canvasLabelSide")} ${t("replay.compare.sideNote")}`
             } ${t("replay.compare.laneNote")}`}
           />
 
@@ -636,18 +570,19 @@ export const ComparisonView = ({
           </Stack>
         </Box>
 
-        <Box
-          component="aside"
-          sx={{
-            minWidth: 0,
-            border: (muiTheme) => `1px solid ${muiTheme.palette.divider}`,
-            px: { xs: 1.5, sm: 2.5 },
-            py: 2.5,
-            maxHeight: { lg: "100%" },
-            minHeight: { lg: 0 },
-            overflowY: { lg: "auto" },
-          }}
-        >
+      </Box>
+
+      <Box
+        component="aside"
+        data-testid="comparison-metrics"
+        sx={{
+          minWidth: 0,
+          border: (muiTheme) => `1px solid ${muiTheme.palette.divider}`,
+          px: { xs: 1.5, sm: 2.5 },
+          py: 2.5,
+          mt: 3.5,
+        }}
+      >
           <FormPanel
             formA={formMetrics.a}
             formB={formMetrics.b}
@@ -747,7 +682,6 @@ export const ComparisonView = ({
               nameB={playerB.name}
             />
           </Box>
-        </Box>
       </Box>
     </Box>
   );
