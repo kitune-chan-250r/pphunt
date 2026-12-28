@@ -148,10 +148,10 @@ export const estimateRotationPivot = (
 };
 
 /**
- * 頭基準相対座標の表示（符号付き、m）。-0.00 にはしない。
+ * プラットフォーム原点基準座標の表示（符号付き、m）。-0.00 にはしない。
  * 例: "(x +0.30, y -0.40, z +0.20) m"
  */
-export const formatHeadRelativeCoords = (point: Vector3): string => {
+export const formatPlatformCoords = (point: Vector3): string => {
   const format = (value: number): string => {
     const rounded = Math.round(value * 100) / 100;
     const normalized = rounded === 0 ? 0 : rounded;
