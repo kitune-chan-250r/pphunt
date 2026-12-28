@@ -14,6 +14,7 @@ export interface TimelineSeekbarProps {
   onSeek: (time: number) => void;
   onRangeChange: (range: TimeRange) => void;
   ariaLabel: string;
+  ariaDescription?: string;
 }
 
 const HEIGHT = 72;
@@ -54,6 +55,7 @@ export const TimelineSeekbar = ({
   onSeek,
   onRangeChange,
   ariaLabel,
+  ariaDescription,
 }: TimelineSeekbarProps) => {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -315,6 +317,7 @@ export const TimelineSeekbar = ({
         role="slider"
         tabIndex={0}
         aria-label={ariaLabel}
+        aria-description={ariaDescription}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(time)}
