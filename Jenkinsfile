@@ -118,7 +118,7 @@ pipeline {
           sh '''
             set -eu
 
-            export HOME-="$WORKSPACE/.home"
+            export HOME="$WORKSPACE/.home"
             mkdir -p "$HOME"
 
             npx wrangler pages deploy dist \
@@ -150,7 +150,7 @@ pipeline {
           sh '''
             set -eu
 
-            export HOME-="$WORKSPACE/.home"
+            export HOME="$WORKSPACE/.home"
             mkdir -p "$HOME"
             
             npx wrangler pages deploy dist \
