@@ -12,7 +12,7 @@ test.describe("PPHunt Replay Analysis ページ", () => {
     await expect(page.locator("h1")).toHaveText("PPHunt Replay Analysis");
   });
 
-  test("トップのフッターリンクから遷移し、戻りリンクで / に戻る", async ({
+  test("トップのフッターリンクから遷移し、ヘッダーのワードマークで / に戻る", async ({
     page,
   }) => {
     await page.goto("/");
@@ -26,7 +26,31 @@ test.describe("PPHunt Replay Analysis ページ", () => {
     await expect(page).toHaveURL(/\/replay$/);
     await expect(page.locator("h1")).toHaveText("PPHunt Replay Analysis");
 
-    await page.getByRole("link", { name: "トップページへ戻る" }).click();
+    // ヘッダー・フッターはトップと統一されている（仕様変更:
+    // 旧「トップページへ戻る」リンクは共通ヘッダーのワードマークに置換）
+    const header = page.getByRole("banner");
+    await expect(
+      header.getByRole("combobox", { name: "表示言語" }),
+    ).toBeVisible();
+    await expect(
+      header.getByRole("button", { name: "カラーテーマを切り替え" }),
+    ).toBeVisible();
+    const footer = page.getByRole("contentinfo");
+    await expect(
+      footer.getByRole("link", {
+        name: "PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方",
+      }),
+    ).toHaveAttribute("href", "/guide/");
+    await expect(
+      footer.getByRole("link", { name: "順位帯別の分析事例" }),
+    ).toHaveAttribute("href", "/examples/");
+    await expect(
+      page.getByText(
+        /^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)? · \S+ · \d{4}-\d{2}-\d{2}$/,
+      ),
+    ).toBeVisible();
+
+    await header.getByRole("link", { name: "PPHunt トップページへ" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(
       page.getByPlaceholder("検索するプレイヤー名を入力"),
