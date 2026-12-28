@@ -678,17 +678,23 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       .toBeGreaterThanOrEqual(2);
     await expect(page.getByTestId("saber-canvas")).toBeVisible();
     await expect(page.getByTestId("timeline-seekbar")).toBeVisible();
-    // 視点切替: 既定は正面、横に切り替えると見出し・注記・描画が変わる
+    // 視点切替: 既定は後ろ姿、横姿に切り替えると描画が変わる（記号UI、aria-labelで操作）
     const canvas = page.getByTestId("saber-canvas");
-    await expect(canvas).toHaveAttribute("data-view", "front");
-    await expect(comparison).toContainText("正面図（左右はプレイヤー視点）");
+    await expect(canvas).toHaveAttribute("data-view", "back");
+    // フォーム比較表（区間中央値）が右パネルに出る
+    const formPanel = page.getByTestId("form-panel");
+    await expect(formPanel).toContainText("フォーム比較（区間中央値）");
+    await expect(formPanel).toContainText("体の向き（頭yaw）");
+    await expect(formPanel).toContainText("手の間隔 / 肩幅比");
+    await expect(formPanel).toContainText("肘（推定）");
     const frontImage = await canvas.evaluate((element) =>
       (element as HTMLCanvasElement).toDataURL(),
     );
-    await page.getByRole("button", { name: "横", exact: true }).click();
+    await page.getByRole("button", { name: "横姿", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-view", "side");
-    await expect(comparison).toContainText("横から見た図（右が前方）");
-    await expect(comparison).toContainText("画面右が前方");
+    await expect(
+      page.getByRole("button", { name: "横姿", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     // 横視点のガイド線は区間内の1ノーツ目（合成リプレイでは1.01秒）を
     // 斬った後から表示される。再生位置0と、1ノーツ目より前（0.48秒）では
     // 表示されず、斬った後（2.4秒）で角度が出る
@@ -696,9 +702,12 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     // 回転支点も1ノーツ目を斬る前は表示せず、座標パネルは推定不可になる
     await expect(canvas).toHaveAttribute("data-pivots", /AL:none/);
     const pivotCoords = page.getByTestId("pivot-coords");
-    await expect(pivotCoords).toContainText("回転支点（推定）");
+    await expect(pivotCoords).toContainText("支点（推定）");
     await expect(pivotCoords).toContainText("推定不可");
-    await expect(comparison).toContainText("振り上げた最大角度");
+    // ガイドモード切替も記号ボタン（aria-labelで操作）
+    await expect(
+      page.getByRole("button", { name: "最大・最小", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     const seekbarEarly = page.getByTestId("timeline-seekbar");
     await seekbarEarly.scrollIntoViewIfNeeded();
     const earlyBox = await seekbarEarly.boundingBox();
@@ -715,7 +724,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       /AL:[+-]\d+°\/[+-]\d+°/,
     );
     await expect(
-      page.getByRole("button", { name: "横", exact: true }),
+      page.getByRole("button", { name: "横姿", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect
       .poll(async () =>
@@ -724,11 +733,16 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
         ),
       )
       .not.toBe(frontImage);
-    await page.getByRole("button", { name: "正面", exact: true }).click();
-    await expect(canvas).toHaveAttribute("data-view", "front");
-    // 正面視点では振り角度ガイド線を表示しない
+    await page.getByRole("button", { name: "後ろ姿", exact: true }).click();
+    await expect(canvas).toHaveAttribute("data-view", "back");
+    // 後ろ姿では振り角度ガイド線を表示しない
     await expect(canvas).toHaveAttribute("data-swing-angles", "");
-    await expect(comparison).toContainText("正面図（左右はプレイヤー視点）");
+    // フォーム比較表（区間中央値）が右パネルに出る
+    const formPanelAgain = page.getByTestId("form-panel");
+    await expect(formPanelAgain).toContainText("フォーム比較（区間中央値）");
+    await expect(formPanelAgain).toContainText("体の向き（頭yaw）");
+    await expect(formPanelAgain).toContainText("手の間隔 / 肩幅比");
+    await expect(formPanelAgain).toContainText("肘（推定）");
     // モディファイア違いの警告（A: なし / B: FS）
     await expect(comparison).toContainText("モディファイアが異なります");
     // 数値パネルに A vs B と差分が出る
@@ -736,9 +750,10 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(metrics).toContainText("推定スコア（/115）");
     await expect(metrics).toContainText("差分 (B−A)");
     await expect(metrics).toContainText("腕振り比率");
-    // 差分の色の注記は実装どおり（Bが良い=緑）、good のみ平均の注記もある
-    await expect(comparison).toContainText("緑は「Bの方が良い」差分");
-    await expect(comparison).toContainText("goodノートのみの平均");
+    // 記号UI: 再生ボタンは記号表示で、言葉は aria-label のみ
+    await expect(
+      page.getByRole("button", { name: "再生", exact: true }),
+    ).toHaveText("");
     // 数値と差分符号: 推定スコア A=98.5 / B=109.0 / 差分 +10.5（n=20/21）
     const estimatedRow = metrics.getByRole("row", {
       name: /^推定スコア（\/115）/,
@@ -777,7 +792,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
 
     // 横視点の振り角度ガイド線は再生位置で変わる
     // （区間開始直後はサンプルが少なく、区間後半まで進むと角度範囲が広がる）
-    await page.getByRole("button", { name: "横", exact: true }).click();
+    await page.getByRole("button", { name: "横姿", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-view", "side");
     // 区間選択後も、区間内の最初のノート（6.51秒）を斬るまでは
     // ガイド線を表示しない（区間開始位置6.24秒では表示なし）
@@ -806,7 +821,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       "data-swing-angles",
       /BR:[+-]\d+°\/[+-]\d+°/,
     );
-    // 回転が十分大きい時刻では支点が推定され、頭基準相対座標が表示される
+    // 回転が十分大きい時刻では支点が推定され、プラットフォーム原点基準座標が表示される
     await expect(canvas).toHaveAttribute(
       "data-pivots",
       /AL:-?\d+\.\d+,-?\d+\.\d+,-?\d+\.\d+/,
@@ -829,7 +844,9 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect
       .poll(async () => canvas.getAttribute("data-swing-angles"))
       .not.toBe(rangeAngles);
-    await expect(comparison).toContainText("振り上げ角度の中央値");
+    await expect(
+      page.getByRole("button", { name: "上下中央値", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
     await page
       .getByRole("button", { name: "最大・最小", exact: true })
       .click();
@@ -838,7 +855,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       "data-swing-angles",
       /AL:[+-]\d+°\/[+-]\d+°/,
     );
-    await page.getByRole("button", { name: "正面", exact: true }).click();
+    await page.getByRole("button", { name: "後ろ姿", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-swing-angles", "");
 
     // 再生 / 一時停止（再生で時刻が進むことも確認）
@@ -1078,7 +1095,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
       const rect = el.getBoundingClientRect();
       const canvas = el.querySelector('[data-testid="saber-canvas"]');
       const reset = Array.from(el.querySelectorAll("button")).find((b) =>
-        b.textContent?.includes("区間を全体に戻す"),
+        b.getAttribute("aria-label") === "区間を全体に戻す",
       );
       return {
         alertCount: el.querySelectorAll(".MuiAlert-root").length,
