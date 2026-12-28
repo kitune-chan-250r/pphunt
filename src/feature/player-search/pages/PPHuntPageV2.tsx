@@ -3,14 +3,8 @@ import {
   Box,
   Container,
   CssBaseline,
-  FormControl,
-  IconButton,
-  Link,
-  MenuItem,
-  Select,
   Stack,
   ThemeProvider,
-  Tooltip,
   useMediaQuery,
 } from "@mui/material";
 import { motion, useReducedMotion } from "framer-motion";
@@ -20,13 +14,12 @@ import {
   starredDelta,
   type StarredDelta,
 } from "../lib/starredPlayers";
-import { DarkModeIconV2, LightModeIconV2 } from "../components/PPHuntIconsV2";
 import { PlayerSearchBarV2 } from "../components/PlayerSearchBarV2";
 import { PPHuntWordmarkV2 } from "../components/PPHuntWordmarkV2";
-import { BuildVersionV2 } from "../components/BuildVersionV2";
 import { AsciiBackdrop } from "../../../common/ascii/AsciiBackdrop";
-import { Link as RouterLink } from "react-router";
-import { createPPHuntThemeV2, designTokens } from "../components/pphuntThemeV2";
+import { SiteFooter } from "../../../common/layout/SiteFooter";
+import { SiteHeader } from "../../../common/layout/SiteHeader";
+import { createPPHuntThemeV2 } from "../components/pphuntThemeV2";
 import type { Player } from "../../scoresaber/types/PlayerSearchResult";
 import { MapRecommend } from "../../map-recommend/components/MapRecommend";
 import {
@@ -34,11 +27,7 @@ import {
   trackEvent,
 } from "../../../common/analytics/googleAnalytics";
 import { useTranslation } from "react-i18next";
-import i18n, {
-  changeAppLanguage,
-  getAppLanguage,
-  supportedLanguages,
-} from "../../../i18n";
+import i18n, { getAppLanguage } from "../../../i18n";
 
 type ThemeMode = "light" | "dark";
 
@@ -121,72 +110,11 @@ export const PPHuntPageV2 = () => {
         }}
       >
         <AsciiBackdrop />
-        <Box
-          component="header"
-          sx={{
-            position: "relative",
-            zIndex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            px: { xs: 2, sm: 3 },
-            py: selectedPlayer ? 0.5 : 1.5,
-            borderBottom: `1px solid ${isDark ? designTokens.hairline.dark : designTokens.hairline.light}`,
-          }}
-        >
-          <PPHuntWordmarkV2 isDark={isDark} variant="header" />
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <FormControl size="small" variant="outlined">
-              <Select
-                value={language}
-                onChange={(event) => {
-                  const nextLanguage = supportedLanguages.find(
-                    (supportedLanguage) =>
-                      supportedLanguage === event.target.value,
-                  );
-                  if (nextLanguage) {
-                    void changeAppLanguage(nextLanguage).catch(
-                      (error: unknown) =>
-                        console.error(
-                          "[PPHuntPageV2] Failed to change language.",
-                          error,
-                        ),
-                    );
-                  }
-                }}
-                aria-label={t("language.selector")}
-                sx={{
-                  minWidth: 104,
-                  borderRadius: 0,
-                  fontSize: "0.8125rem",
-                  "& .MuiSelect-select": { py: 0.75 },
-                }}
-              >
-                {supportedLanguages.map((supportedLanguage) => (
-                  <MenuItem key={supportedLanguage} value={supportedLanguage}>
-                    {t(
-                      supportedLanguage === "ja"
-                        ? "language.japanese"
-                        : "language.english",
-                    )}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <Tooltip
-              title={
-                isDark ? t("theme.switchToLight") : t("theme.switchToDark")
-              }
-            >
-              <IconButton
-                onClick={() => setModeOverride(isDark ? "light" : "dark")}
-                aria-label={t("theme.selector")}
-              >
-                {isDark ? <LightModeIconV2 /> : <DarkModeIconV2 />}
-              </IconButton>
-            </Tooltip>
-          </Stack>
-        </Box>
+        <SiteHeader
+          isDark={isDark}
+          compact={Boolean(selectedPlayer)}
+          onToggleTheme={() => setModeOverride(isDark ? "light" : "dark")}
+        />
 
         <Container
           component="main"
@@ -278,48 +206,7 @@ export const PPHuntPageV2 = () => {
           ) : null}
         </Container>
 
-        <Box
-          component="footer"
-          sx={{
-            position: "relative",
-            zIndex: 1,
-            display: "flex",
-            justifyContent: "center",
-            flexWrap: "wrap",
-            columnGap: 3,
-            rowGap: 0.5,
-            px: 2,
-            py: 2,
-            borderTop: `1px solid ${isDark ? designTokens.hairline.dark : designTokens.hairline.light}`,
-          }}
-        >
-          <Link
-            href="/guide/"
-            underline="hover"
-            color="text.secondary"
-            variant="body2"
-          >
-            {t("page.guide")}
-          </Link>
-          <Link
-            href="/examples/"
-            underline="hover"
-            color="text.secondary"
-            variant="body2"
-          >
-            {t("page.examples")}
-          </Link>
-          <Link
-            component={RouterLink}
-            to="/replay"
-            underline="hover"
-            color="text.secondary"
-            variant="body2"
-          >
-            {t("page.replayAnalysis")}
-          </Link>
-        </Box>
-        <BuildVersionV2 />
+        <SiteFooter isDark={isDark} />
       </Box>
     </ThemeProvider>
   );
