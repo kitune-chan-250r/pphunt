@@ -147,13 +147,10 @@ const en = {
       setRangeStart: "Set range start here",
       setRangeEnd: "Set range end here",
       resetRange: "Reset range to full song",
-      modifiersDiffer:
-        "Modifiers differ (A: {{a}} / B: {{b}}). Treat the swing comparison as a rough reference.",
       leftHandedDiffer:
         "Left-handed settings differ between the two players. Left and right sabers may be swapped.",
       failedReplay:
         "One of the replays ends in a fail, so later data may be missing.",
-      none: "none",
     },
     formAnalysis: {
       heading: "Form comparison (range medians)",
