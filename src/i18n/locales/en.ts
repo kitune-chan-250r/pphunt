@@ -20,11 +20,9 @@ const en = {
   },
   replay: {
     title: "PPHunt Replay Analysis",
-    description:
-      "Compare how two players swing their sabers, based on their replays. Pick yourself (A) and a stronger player (B), select a section, and compare trajectories and metrics.",
     form: {
       playerAHeading: "1. Player A (you)",
-      playerBHeading: "4. Player B (comparison)",
+      playerBHeading: "3. Player B (comparison)",
       playerAPlaceholder: "Search your player name",
       playerBPlaceholder: "Search the comparison player",
       playerALabel: "Search player A",
@@ -53,7 +51,7 @@ const en = {
       mapNotFound:
         "This map was not found on ScoreSaber (it may have no registered difficulties). Check the hash or URL.",
       mapFailed: "Failed to load difficulties. Please try again later.",
-      difficultyHeading: "3. Difficulty",
+      difficultyHeading: "Difficulty",
       noSoloStandard: "This map has no SoloStandard difficulty, so it cannot be used for replay comparison",
       difficultyLabel: "Difficulty",
       start: "Start analysis",
@@ -62,8 +60,12 @@ const en = {
       needHash: "Enter a map hash",
       needDifficulty: "Select a difficulty",
       needPlayerB: "Select player B",
-      difficultyNoScoreHint:
-        "Player A has not played this difficulty. Pick another difficulty/mode, or a map A has played.",
+      needPlayedDifficulty: "Pick a map player A has played",
+      noPlayedDifficulty:
+        "Player A has not played any difficulty of this map. Pick a map A has played.",
+      difficultyChecking: "Checking difficulties player A has played…",
+      difficultyCheckFailed:
+        "Failed to check played difficulties (all difficulties are selectable)",
     },
     score: {
       checking: "Checking score and replay…",
@@ -87,7 +89,6 @@ const en = {
       showLess: "Show fewer",
       sameAsA: "Same as A",
       sameCountryAsA: "same country as A",
-      hint: "Not in the list? You can also pick via the search above",
       summary: "{{scope}} · {{count}} entries",
       selected: "Selected",
       colRank: "Rank",
