@@ -16,12 +16,12 @@ const en = {
     guide: "PP Guide: How ScoreSaber PP works and how to gain it efficiently",
     examples: "Analysis examples by rank band",
     replayAnalysis: "PPHunt Replay Analysis",
+    topLink: "PPHunt top page",
   },
   replay: {
     title: "PPHunt Replay Analysis",
     description:
       "Compare how two players swing their sabers, based on their replays. Pick yourself (A) and a stronger player (B), select a section, and compare trajectories and metrics.",
-    backToTop: "Back to the top page",
     form: {
       playerAHeading: "1. Player A (you)",
       playerBHeading: "4. Player B (comparison)",
