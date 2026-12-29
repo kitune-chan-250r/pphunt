@@ -14,12 +14,12 @@ const ja = {
     guide: "PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方",
     examples: "順位帯別の分析事例",
     replayAnalysis: "PPHunt Replay Analysis",
+    topLink: "PPHunt トップページへ",
   },
   replay: {
     title: "PPHunt Replay Analysis",
     description:
       "2人のプレイヤーのリプレイからセイバーの振り方を比較します。自分（A）と上位プレイヤー（B）を選び、区間を選んで軌跡と数値指標を見比べられます。",
-    backToTop: "トップページへ戻る",
     form: {
       playerAHeading: "① プレイヤーA（自分）",
       playerBHeading: "④ プレイヤーB（比較相手）",
@@ -149,13 +149,10 @@ const ja = {
       setRangeStart: "現在位置を区間開始に",
       setRangeEnd: "現在位置を区間終了に",
       resetRange: "区間を全体に戻す",
-      modifiersDiffer:
-        "モディファイアが異なります（A: {{a}} / B: {{b}}）。振り方の比較は参考程度に見てください。",
       leftHandedDiffer:
         "左利き設定が両者で異なります。左右のセイバーが入れ替わっている可能性があります。",
       failedReplay:
         "どちらかのリプレイは失敗（fail）で終了しています。後半のデータが欠けている場合があります。",
-      none: "なし",
     },
     formAnalysis: {
       heading: "フォーム比較（区間中央値）",

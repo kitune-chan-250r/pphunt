@@ -12,7 +12,7 @@ test.describe("PPHunt Replay Analysis ページ", () => {
     await expect(page.locator("h1")).toHaveText("PPHunt Replay Analysis");
   });
 
-  test("トップのフッターリンクから遷移し、戻りリンクで / に戻る", async ({
+  test("トップのフッターリンクから遷移し、ヘッダーのワードマークで / に戻る", async ({
     page,
   }) => {
     await page.goto("/");
@@ -26,7 +26,31 @@ test.describe("PPHunt Replay Analysis ページ", () => {
     await expect(page).toHaveURL(/\/replay$/);
     await expect(page.locator("h1")).toHaveText("PPHunt Replay Analysis");
 
-    await page.getByRole("link", { name: "トップページへ戻る" }).click();
+    // ヘッダー・フッターはトップと統一されている（仕様変更:
+    // 旧「トップページへ戻る」リンクは共通ヘッダーのワードマークに置換）
+    const header = page.getByRole("banner");
+    await expect(
+      header.getByRole("combobox", { name: "表示言語" }),
+    ).toBeVisible();
+    await expect(
+      header.getByRole("button", { name: "カラーテーマを切り替え" }),
+    ).toBeVisible();
+    const footer = page.getByRole("contentinfo");
+    await expect(
+      footer.getByRole("link", {
+        name: "PPガイド：ScoreSaberのPPの仕組みと効率的な上げ方",
+      }),
+    ).toHaveAttribute("href", "/guide/");
+    await expect(
+      footer.getByRole("link", { name: "順位帯別の分析事例" }),
+    ).toHaveAttribute("href", "/examples/");
+    await expect(
+      page.getByText(
+        /^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)? · \S+ · \d{4}-\d{2}-\d{2}$/,
+      ),
+    ).toBeVisible();
+
+    await header.getByRole("link", { name: "PPHunt トップページへ" }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(
       page.getByPlaceholder("検索するプレイヤー名を入力"),
@@ -176,6 +200,7 @@ class ByteWriter {
 
 interface SyntheticReplayOptions {
   modifiers: string[];
+  leftHanded?: boolean;
   beforeRating: number;
   swingAmplitude: number;
   missAtIndex: number | null;
@@ -195,7 +220,7 @@ const buildSyntheticDat = async (
   for (const modifier of options.modifiers) metadata.string(modifier);
   metadata
     .float32(0.4)
-    .bool(false)
+    .bool(options.leftHanded ?? false)
     .float32(1.69)
     .float32(0)
     .vector3(0, 0, 0)
@@ -345,6 +370,8 @@ interface MockReplayOptions {
   withSongZip?: boolean;
   /** zip 内の音声をデコード不能なデータにする。 */
   brokenSongAudio?: boolean;
+  /** B を左利き設定にして左利き相違の警告を出す。 */
+  leftHandedB?: boolean;
 }
 
 /** 無圧縮エントリだけの最小 ZIP（曲音声取得のモック用）。 */
@@ -414,6 +441,7 @@ const mockReplayApis = async (page: Page, options: MockReplayOptions = {}) => {
   });
   const datB = await buildSyntheticDat({
     modifiers: ["FS"],
+    leftHanded: options.leftHandedB ?? false,
     beforeRating: 0.95,
     swingAmplitude: 0.35,
     missAtIndex: null,
@@ -844,8 +872,8 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(formPanelAgain).toContainText("体の向き（頭yaw）");
     await expect(formPanelAgain).toContainText("手の間隔 / 肩幅比");
     await expect(formPanelAgain).toContainText("肘（推定）");
-    // モディファイア違いの警告（A: なし / B: FS）
-    await expect(comparison).toContainText("モディファイアが異なります");
+    // モディファイア違い（A: なし / B: FS）の警告は出さない（仕様変更）
+    await expect(comparison).not.toContainText("モディファイアが異なります");
     // 数値パネルに A vs B と差分が出る
     const metrics = page.getByTestId("metrics-panel");
     await expect(metrics).toContainText("推定スコア（/115）");
@@ -1219,11 +1247,11 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     ).toBeDisabled();
   });
 
-  test("警告が4件重なっても1280x800でステージが溢れず、指標はCanvas下にある", async ({
+  test("警告が3件重なっても1280x800でステージが溢れず、指標はCanvas下にある", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await mockReplayApis(page);
+    await mockReplayApis(page, { leftHandedB: true });
     await page.goto(
       `/replay?a=player-a&b=player-b&hash=${MAP_HASH}&diff=9&mode=SoloStandard`,
     );
@@ -1233,14 +1261,15 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await startButton.click();
     const comparison = page.getByTestId("comparison-view");
     await expect(comparison).toBeVisible();
-    // 実データでは最大4件の警告が重なり得る。既存の警告（モディファイア
-    // 相違）を複製して4件状態を再現し、ステージの溢れを検証する
+    // 実データでは最大3件の警告が重なり得る（左利き・失敗・回転譜面。
+    // モディファイア相違の警告は仕様変更で廃止）。既存の警告
+    // （左利き相違）を複製して3件状態を再現し、ステージの溢れを検証する
     // （指標パネルは常時ステージの下にあり、スクロールで見る）
     const stage = page.getByTestId("comparison-stage");
     const result = await stage.evaluate((el) => {
       const alerts = el.querySelectorAll(".MuiAlert-root");
       const first = alerts[0];
-      for (let i = alerts.length; i < 4 && first; i += 1) {
+      for (let i = alerts.length; i < 3 && first; i += 1) {
         first.parentElement?.insertBefore(
           first.cloneNode(true),
           first.nextSibling,
@@ -1260,7 +1289,7 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
         resetBottom: reset?.getBoundingClientRect().bottom ?? Infinity,
       };
     });
-    expect(result.alertCount).toBe(4);
+    expect(result.alertCount).toBe(3);
     expect(result.scrollHeight).toBeLessThanOrEqual(result.clientHeight + 1);
     expect(result.canvasBottom).toBeLessThanOrEqual(result.viewBottom + 1);
     expect(result.resetBottom).toBeLessThanOrEqual(result.viewBottom + 1);

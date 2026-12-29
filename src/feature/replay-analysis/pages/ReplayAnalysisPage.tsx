@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Alert,
   Box,
@@ -6,7 +6,6 @@ import {
   Container,
   CssBaseline,
   LinearProgress,
-  Link,
   Stack,
   TextField,
   ThemeProvider,
@@ -14,9 +13,10 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink } from "react-router";
 import i18n, { getAppLanguage } from "../../../i18n";
 import { AsciiBackdrop } from "../../../common/ascii/AsciiBackdrop";
+import { SiteFooter } from "../../../common/layout/SiteFooter";
+import { SiteHeader } from "../../../common/layout/SiteHeader";
 import { AsciiPanel } from "../../../common/ascii/AsciiPanel";
 import { createPPHuntThemeV2 } from "../../player-search/components/pphuntThemeV2";
 import { difficultyLabel } from "../lib/replayApi";
@@ -42,10 +42,12 @@ export const ReplayAnalysisPage = () => {
   }, [language, t]);
 
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
-  const theme = useMemo(
-    () => createPPHuntThemeV2(prefersDarkMode ? "dark" : "light"),
-    [prefersDarkMode],
+  const [modeOverride, setModeOverride] = useState<"light" | "dark" | null>(
+    null,
   );
+  const themeMode = modeOverride ?? (prefersDarkMode ? "dark" : "light");
+  const isDark = themeMode === "dark";
+  const theme = useMemo(() => createPPHuntThemeV2(themeMode), [themeMode]);
 
   const {
     playerA,
@@ -144,13 +146,28 @@ export const ReplayAnalysisPage = () => {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Box sx={{ minHeight: "100svh", position: "relative" }}>
+      <Box
+        sx={{
+          minHeight: "100svh",
+          position: "relative",
+          display: "flex",
+          flexDirection: "column",
+          color: "text.primary",
+        }}
+      >
         <AsciiBackdrop />
+        <SiteHeader
+          isDark={isDark}
+          onToggleTheme={() => setModeOverride(isDark ? "light" : "dark")}
+        />
         <Container
+          component="main"
           maxWidth={false}
           sx={{
             position: "relative",
             zIndex: 1,
+            flex: 1,
+            width: "100%",
             maxWidth: 1720,
             mx: "auto",
             px: { xs: 2, sm: 3, lg: 4 },
@@ -187,16 +204,6 @@ export const ReplayAnalysisPage = () => {
                 {t("replay.description")}
               </Typography>
             </Box>
-            <Link
-              component={RouterLink}
-              to="/"
-              underline="hover"
-              color="text.secondary"
-              variant="body2"
-              sx={{ whiteSpace: "nowrap", pb: { md: 0.5 } }}
-            >
-              {t("replay.backToTop")}
-            </Link>
           </Stack>
           <Stack direction="row" aria-hidden="true" sx={{ mb: 3 }}>
             <Box sx={{ width: 72, height: 3, bgcolor: "primary.main" }} />
@@ -521,6 +528,7 @@ export const ReplayAnalysisPage = () => {
             </Box>
           ) : null}
         </Container>
+        <SiteFooter isDark={isDark} />
       </Box>
     </ThemeProvider>
   );
