@@ -106,20 +106,13 @@ export const LeaderboardCandidates = ({
           </Typography>
         ) : null}
       </Stack>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ display: "block", mb: 1 }}
-      >
-        {t("replay.leaderboard.hint")}
-      </Typography>
       <Stack
         direction="row"
         spacing={0.75}
         sx={{
           flexWrap: "nowrap",
           gap: 0.75,
-          mb: 1.5,
+          mb: 1,
           overflowX: "auto",
           pb: 0.5,
           // 国の数が多くてもチップが何段にも折り返して候補リストを
@@ -194,7 +187,7 @@ export const LeaderboardCandidates = ({
         <>
         <Box
           sx={{
-            maxHeight: 320,
+            maxHeight: "min(320px, 36svh)",
             overflowY: "auto",
             border: `1px solid ${theme.palette.divider}`,
           }}
@@ -256,7 +249,7 @@ export const LeaderboardCandidates = ({
                   justifyContent: "flex-start",
                   textAlign: "left",
                   px: 1.5,
-                  py: 0.9,
+                  py: 0.6,
                   gap: 1.25,
                   alignItems: "center",
                   borderBottom: `1px solid ${theme.palette.divider}`,
