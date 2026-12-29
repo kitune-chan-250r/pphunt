@@ -113,10 +113,17 @@ pipeline {
         }
       }
 
+      environment {
+        CLOUDFLARE_ACCOUNT_ID = '260b77a937976718dbb6b3597530f24a'
+      }
+
       steps {
         withCredentials([string(credentialsId: 'cloudflare-api-token', variable: 'CLOUDFLARE_API_TOKEN')]) {
           sh '''
             set -eu
+
+            export HOME="$WORKSPACE/.home"
+            mkdir -p "$HOME"
 
             npx wrangler pages deploy dist \
               --project-name=pphunt \
@@ -142,11 +149,18 @@ pipeline {
         }
       }
 
+      environment {
+        CLOUDFLARE_ACCOUNT_ID = '260b77a937976718dbb6b3597530f24a'
+      }
+
       steps {
         withCredentials([string(credentialsId: 'cloudflare-api-token', variable: 'CLOUDFLARE_API_TOKEN')]) {
           sh '''
             set -eu
 
+            export HOME="$WORKSPACE/.home"
+            mkdir -p "$HOME"
+            
             npx wrangler pages deploy dist \
               --project-name=pphunt-staging \
               --branch=proto

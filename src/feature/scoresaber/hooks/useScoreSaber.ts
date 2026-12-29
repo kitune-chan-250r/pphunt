@@ -1,4 +1,4 @@
-import { createScoreSaberClient } from "./scoreSaberClient";
+import { sharedScoreSaberClient } from "./scoreSaberClient";
 import { usePlayerRepository } from "./usePlayerRepository";
 import { usePlayerScoreRepository } from "./usePlayerScoreRepository";
 import { useLeaderboardRepository } from "./useLeaderboardRepository";
@@ -12,16 +12,15 @@ export interface ScoreSaberInterface {
   leaderboardRepository: ReturnType<typeof useLeaderboardRepository>;
 }
 
-const client = createScoreSaberClient();
-
 /**
  * Data-access layer for ScoreSaber API v2.
- * A single app-wide client shares its cache and request pacing across callers.
+ * Uses the app-wide shared client so its cache, in-flight sharing, and
+ * request pacing are shared with other features (e.g. replay analysis).
  */
 export const useScoreSaber = (): ScoreSaberInterface => {
-  const playerRepository = usePlayerRepository(client);
-  const playerScoreRepository = usePlayerScoreRepository(client);
-  const leaderboardRepository = useLeaderboardRepository(client);
+  const playerRepository = usePlayerRepository(sharedScoreSaberClient);
+  const playerScoreRepository = usePlayerScoreRepository(sharedScoreSaberClient);
+  const leaderboardRepository = useLeaderboardRepository(sharedScoreSaberClient);
 
   return {
     searchPlayers: (searchString: string) =>

@@ -1,11 +1,5 @@
 import { useState } from "react";
-import {
-  Avatar,
-  Box,
-  Chip,
-  Stack,
-  Typography,
-} from "@mui/material";
+import { Avatar, Box, Chip, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { AsciiPanel } from "../../../common/ascii/AsciiPanel";
 import type { MapRecommendation } from "../hooks/useMapRecommendations";
@@ -146,6 +140,7 @@ export const MapRecommendationCard = ({
         "&:hover": {
           borderColor: "text.disabled",
         },
+        cursor: "pointer",
       }}
     >
       <Avatar
@@ -200,7 +195,9 @@ export const MapRecommendationCard = ({
           </Typography>
           <Chip
             size="small"
-            label={kind === "UNPLAYED" ? t("map.unplayed") : t("map.improvement")}
+            label={
+              kind === "UNPLAYED" ? t("map.unplayed") : t("map.improvement")
+            }
             color={kind === "UNPLAYED" ? "primary" : "default"}
             sx={{
               alignSelf: { xs: "flex-start", sm: "center" },
@@ -368,10 +365,7 @@ export const MapRecommendationCard = ({
           pl: { xs: 0, sm: 2 },
         }}
       >
-        <Typography
-          variant="caption"
-          color="text.secondary"
-        >
+        <Typography variant="caption" color="text.secondary">
           {t("map.referencePp")}
         </Typography>
         <Typography

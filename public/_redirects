@@ -1,0 +1,4 @@
+# /replay は SPA ルート。Cloudflare Pages は未知パスに 404.html を返すため、
+# 直アクセス・リロードでアプリのシェルを返すよう rewrite する。
+/replay /index.html 200
+/replay/ /index.html 200
