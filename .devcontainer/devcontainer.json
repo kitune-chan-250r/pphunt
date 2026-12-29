@@ -29,7 +29,8 @@
 				"dsznajder.es7-react-js-snippets",
 				"mhutchie.git-graph",
 				"hashicorp.terraform",
-				"ms-playwright.playwright"
+				"ms-playwright.playwright",
+				"github.vscode-pull-request-github"
 			]
 		}
 	},
