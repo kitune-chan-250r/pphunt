@@ -4,7 +4,9 @@ import {
   Box,
   Button,
   ButtonGroup,
+  CircularProgress,
   IconButton,
+  Slider,
   Stack,
   Tooltip,
   Typography,
@@ -14,6 +16,8 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
+import VolumeOffIcon from "@mui/icons-material/VolumeOff";
+import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import { useTranslation } from "react-i18next";
 import type { ReplayData, Vector3 } from "../lib/datReplay";
 import { computeMetrics, resampleFrames } from "../lib/replayAnalysis";
@@ -33,8 +37,11 @@ import { TimelineSeekbar } from "./TimelineSeekbar";
 import { MetricsPanel } from "./MetricsPanel";
 import { FormPanel } from "./FormPanel";
 import { useReplayPlayback } from "../hooks/useReplayPlayback";
+import { useSongAudio } from "../hooks/useSongAudio";
 
 export interface ComparisonViewProps {
+  /** 譜面 hash（曲音声の取得に使う）。 */
+  hash: string;
   replayA: ReplayData;
   replayB: ReplayData;
   playerA: ReplayPlayer;
@@ -108,6 +115,7 @@ const RangeEndIcon = () => (
  * 再生制御の状態は useReplayPlayback が持つ。
  */
 export const ComparisonView = ({
+  hash,
   replayA,
   replayB,
   playerA,
@@ -144,6 +152,8 @@ export const ComparisonView = ({
     resetRange,
     metricsRange,
   } = useReplayPlayback(duration);
+
+  const songAudio = useSongAudio({ hash, playing, time, speed });
 
   const guideRangeA = useMemo(
     () => swingGuideRange(replayA.notes, range),
@@ -516,6 +526,60 @@ export const ComparisonView = ({
                 </Button>
               ))}
             </ButtonGroup>
+            <Stack
+              direction="row"
+              spacing={0.5}
+              sx={{ alignItems: "center" }}
+              data-testid="song-audio-controls"
+            >
+              <Tooltip
+                title={
+                  songAudio.muted || songAudio.volume === 0
+                    ? t("replay.compare.unmute")
+                    : t("replay.compare.mute")
+                }
+              >
+                <span>
+                  <IconButton
+                    aria-label={
+                      songAudio.muted || songAudio.volume === 0
+                        ? t("replay.compare.unmute")
+                        : t("replay.compare.mute")
+                    }
+                    aria-pressed={songAudio.muted}
+                    disabled={songAudio.status !== "ready"}
+                    onClick={songAudio.toggleMuted}
+                  >
+                    {songAudio.muted || songAudio.volume === 0 ? (
+                      <VolumeOffIcon />
+                    ) : (
+                      <VolumeUpIcon />
+                    )}
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Slider
+                size="small"
+                value={songAudio.muted ? 0 : songAudio.volume}
+                min={0}
+                max={1}
+                step={0.01}
+                disabled={songAudio.status !== "ready"}
+                onChange={(_, value) =>
+                  songAudio.setVolume(
+                    Array.isArray(value) ? value[0] : value,
+                  )
+                }
+                aria-label={t("replay.compare.volume")}
+                sx={{ width: 96 }}
+              />
+              {songAudio.status === "loading" ? (
+                <CircularProgress
+                  size={16}
+                  aria-label={t("replay.compare.songLoading")}
+                />
+              ) : null}
+            </Stack>
             <Typography
               variant="body2"
               data-testid="playback-time"

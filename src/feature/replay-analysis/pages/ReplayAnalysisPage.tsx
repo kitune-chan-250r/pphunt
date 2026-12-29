@@ -515,7 +515,8 @@ export const ReplayAnalysisPage = () => {
             <Box ref={resultRef}>
               <AsciiPanel sx={{ mb: 3 }}>
                 <ComparisonView
-                  key={visibleResult.key}
+                  key={`${visibleResult.key}|${visibleResult.hash}`}
+                  hash={visibleResult.hash}
                   replayA={visibleResult.replayA}
                   replayB={visibleResult.replayB}
                   playerA={visibleResult.playerA}
