@@ -435,15 +435,9 @@ export const SaberCanvas = ({
         );
         // 推定肘は黄点
         dot(pose.elbows[hand], estimatedColor, 5, alpha);
-        // 刃（グロー＋芯）
-        line([pose.hands[hand], pose.tips[hand]], color, 10, alpha * 0.3, dashed);
-        line(
-          [pose.hands[hand], pose.tips[hand]],
-          isDark ? "#ffffff" : color,
-          3.5,
-          alpha,
-          dashed,
-        );
+        // 刃そのものを左=赤・右=青で表す（白い芯＋輪郭線にはしない）。
+        // A/B の区別は実線/破線と透明度（alpha・dashed）で維持する
+        line([pose.hands[hand], pose.tips[hand]], color, 7, alpha, dashed);
         dot(pose.hands[hand], color, 5.5, alpha);
       }
 

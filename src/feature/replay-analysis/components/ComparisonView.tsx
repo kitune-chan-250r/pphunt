@@ -220,17 +220,9 @@ export const ComparisonView = ({
     };
   }, [replayA, replayB, metricsRange, duration]);
 
+  // モディファイアが異なる場合の警告は出さない（ユーザー指示）。
+  // 左利き・失敗・回転譜面の警告は従来どおり。
   const warnings: string[] = [];
-  const modifiersA = [...replayA.metadata.modifiers].sort().join(",");
-  const modifiersB = [...replayB.metadata.modifiers].sort().join(",");
-  if (modifiersA !== modifiersB) {
-    warnings.push(
-      t("replay.compare.modifiersDiffer", {
-        a: replayA.metadata.modifiers.join(" ") || t("replay.compare.none"),
-        b: replayB.metadata.modifiers.join(" ") || t("replay.compare.none"),
-      }),
-    );
-  }
   if (replayA.metadata.leftHanded !== replayB.metadata.leftHanded) {
     warnings.push(t("replay.compare.leftHandedDiffer"));
   }

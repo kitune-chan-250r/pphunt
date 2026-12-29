@@ -145,13 +145,10 @@ const ja = {
       setRangeStart: "現在位置を区間開始に",
       setRangeEnd: "現在位置を区間終了に",
       resetRange: "区間を全体に戻す",
-      modifiersDiffer:
-        "モディファイアが異なります（A: {{a}} / B: {{b}}）。振り方の比較は参考程度に見てください。",
       leftHandedDiffer:
         "左利き設定が両者で異なります。左右のセイバーが入れ替わっている可能性があります。",
       failedReplay:
         "どちらかのリプレイは失敗（fail）で終了しています。後半のデータが欠けている場合があります。",
-      none: "なし",
     },
     formAnalysis: {
       heading: "フォーム比較（区間中央値）",
