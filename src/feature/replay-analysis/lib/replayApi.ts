@@ -462,6 +462,49 @@ export const fetchPlayerScore = async (
 };
 
 /**
+ * プレイヤーがその譜面でプレイ済みの難易度（スコアがある難易度）を返す。
+ * 難易度ごとのスコア特定エンドポイント（{@link fetchPlayerScore}）を
+ * 候補分だけ並行に引く。候補は最大5件で、共有クライアントの
+ * キャッシュ＋ペーシングを通るため、選択中難易度のスコア確認とも共有される。
+ * 1件でも通信失敗したら例外（可否を誤判定しない）。
+ */
+export const fetchPlayedDifficulties = async (
+  playerId: string,
+  hash: string,
+  mode: string,
+  difficulties: number[],
+): Promise<number[]> => {
+  const scores = await Promise.all(
+    difficulties.map((difficulty) =>
+      fetchPlayerScore(playerId, hash, mode, difficulty),
+    ),
+  );
+  return difficulties.filter((_, index) => scores[index] !== null);
+};
+
+/**
+ * 選択する難易度を決める。played が null（制限なし）の場合は全候補、
+ * 配列の場合はその中だけが選択可能。preferred（URL指定や現在の選択）が
+ * 選択可能ならそれを、そうでなければ選択可能な中で一番高い難易度を返す。
+ * 選択可能な難易度が無ければ null。
+ */
+export const pickSelectableDifficulty = (
+  candidates: number[],
+  played: number[] | null,
+  preferred: number | null,
+): number | null => {
+  const selectable =
+    played === null
+      ? candidates
+      : candidates.filter((difficulty) => played.includes(difficulty));
+  if (selectable.length === 0) return null;
+  if (preferred !== null && selectable.includes(preferred)) {
+    return preferred;
+  }
+  return Math.max(...selectable);
+};
+
+/**
  * `GET /api/v2/leaderboards/hash/{hash}/{mode}/{difficulty}/scores`。
  * scope に国コード（"JP" 等）を渡すと国別リーダーボードになる
  * （ただし rank はグローバル順位のまま）。

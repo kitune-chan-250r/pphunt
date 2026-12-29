@@ -18,8 +18,10 @@ import {
   fetchDifficulties,
   fetchLeaderboardScores,
   fetchMapInfo,
+  fetchPlayedDifficulties,
   fetchPlayerScore,
   fetchReplayBytes,
+  pickSelectableDifficulty,
   resolveMapHashInput,
 } from "./replayApi";
 
@@ -233,6 +235,50 @@ describe("fetchPlayerScore", () => {
     await expect(
       fetchPlayerScore("123", HASH, "SoloStandard", 9),
     ).rejects.toThrowError(/unexpected player score/);
+  });
+});
+
+describe("fetchPlayedDifficulties", () => {
+  it("スコアがある難易度だけを返す", async () => {
+    clientGet.mockImplementation((path: string) =>
+      path.endsWith("/7")
+        ? Promise.resolve(validScoreRow())
+        : Promise.reject(httpError(404)),
+    );
+    await expect(
+      fetchPlayedDifficulties("123", HASH, "SoloStandard", [5, 7, 9]),
+    ).resolves.toEqual([7]);
+    expect(clientGet).toHaveBeenCalledTimes(3);
+  });
+
+  it("404以外の失敗は例外（可否を誤判定しない）", async () => {
+    clientGet.mockImplementation((path: string) =>
+      path.endsWith("/9")
+        ? Promise.reject(httpError(500))
+        : Promise.resolve(validScoreRow()),
+    );
+    await expect(
+      fetchPlayedDifficulties("123", HASH, "SoloStandard", [7, 9]),
+    ).rejects.toThrow();
+  });
+});
+
+describe("pickSelectableDifficulty", () => {
+  it("プレイ済みの中で一番高い難易度を既定にする", () => {
+    expect(pickSelectableDifficulty([5, 7, 9], [5, 7], null)).toBe(7);
+    expect(pickSelectableDifficulty([5, 7, 9], [9], null)).toBe(9);
+  });
+
+  it("希望（URL指定・現在の選択）がプレイ済みならそれを保つ", () => {
+    expect(pickSelectableDifficulty([5, 7, 9], [5, 7, 9], 5)).toBe(5);
+    // 未プレイの希望はプレイ済みの最高へ寄せる
+    expect(pickSelectableDifficulty([5, 7, 9], [5, 7], 9)).toBe(7);
+  });
+
+  it("制限なし（A未選択）は全候補から選び、選択可能が無ければ null", () => {
+    expect(pickSelectableDifficulty([5, 7, 9], null, null)).toBe(9);
+    expect(pickSelectableDifficulty([5, 7, 9], [], null)).toBeNull();
+    expect(pickSelectableDifficulty([], null, null)).toBeNull();
   });
 });
 
