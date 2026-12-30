@@ -372,6 +372,8 @@ interface MockReplayOptions {
   brokenSongAudio?: boolean;
   /** B を左利き設定にして左利き相違の警告を出す。 */
   leftHandedB?: boolean;
+  /** Aがプレイ済みの難易度（既定は Expert / Expert+ 両方）。 */
+  playerAPlayedDifficulties?: number[];
 }
 
 /** 無圧縮エントリだけの最小 ZIP（曲音声取得のモック用）。 */
@@ -575,8 +577,12 @@ const mockReplayApis = async (page: Page, options: MockReplayOptions = {}) => {
         return fulfillJson({ statusCode: 404, error: "Not Found" }, 404);
       }
       switch (playerId) {
-        case playerA.id:
-          return fulfillJson(makeScore(1001, 50, 0.925, true, playerA));
+        case playerA.id: {
+          const played = options.playerAPlayedDifficulties ?? [7, 9];
+          return played.includes(Number(difficulty))
+            ? fulfillJson(makeScore(1001, 50, 0.925, true, playerA))
+            : fulfillJson({ statusCode: 404, error: "Not Found" }, 404);
+        }
         case playerB.id:
           return fulfillJson(makeScore(1002, 3, 0.9725, true, playerB));
         case playerNoReplay.id:
@@ -1321,5 +1327,63 @@ test.describe("PPHunt Replay Analysis 入力フローと解析表示", () => {
     await expect(
       page.getByRole("button", { name: "解析開始" }),
     ).toBeDisabled();
+  });
+
+  test("Aがプレイした難易度だけ選択可能で、既定はその中で一番高い難易度・開始ボタンは1画面内", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // Aは Expert のみプレイ済み（Expert+ は未プレイ）
+    await mockReplayApis(page, { playerAPlayedDifficulties: [7] });
+    await page.goto("/replay");
+    await page.getByPlaceholder("自分のプレイヤー名を検索").fill("Aoi");
+    await page.getByRole("option", { name: /Aoi Player/ }).click();
+    await page.getByLabel("譜面ハッシュ").fill(MAP_HASH);
+    await expect(page.getByText("Test Song")).toBeVisible();
+
+    // 難易度はハッシュと同じセクション内に出て、未プレイは非アクティブ、
+    // 既定選択はプレイ済みの中で一番高い Expert
+    const hashPanel = page.getByTestId("input-hash");
+    const expert = hashPanel.getByRole("button", {
+      name: "Expert",
+      exact: true,
+    });
+    const expertPlus = hashPanel.getByRole("button", {
+      name: "Expert+",
+      exact: true,
+    });
+    await expect(expert).toBeEnabled();
+    await expect(expert).toHaveAttribute("aria-pressed", "true");
+    await expect(expertPlus).toBeDisabled();
+    await expect(page).toHaveURL(/diff=7/);
+
+    // Bを選んで入力が揃ったら、解析開始ボタンがスクロールなしで見える
+    await page
+      .getByRole("button", { name: "Mira Player をプレイヤーBに選ぶ" })
+      .click();
+    const startButton = page.getByRole("button", { name: "解析開始" });
+    await expect(startButton).toBeEnabled({ timeout: 15_000 });
+    const layout = await page.evaluate(() => {
+      const rectOf = (testId: string) =>
+        document
+          .querySelector(`[data-testid="${testId}"]`)
+          ?.getBoundingClientRect();
+      const hash = rectOf("input-hash");
+      const b = rectOf("input-b");
+      const start = Array.from(document.querySelectorAll("button")).find(
+        (button) => button.textContent?.includes("解析開始"),
+      )?.getBoundingClientRect();
+      return {
+        scrollY: window.scrollY,
+        viewportHeight: window.innerHeight,
+        hashBottom: hash?.bottom ?? -1,
+        bBottom: b?.bottom ?? -1,
+        startBottom: start?.bottom ?? Infinity,
+      };
+    });
+    expect(layout.scrollY).toBe(0);
+    // hashセクションの下辺と比較相手セクションの下辺が対応する
+    expect(Math.abs(layout.hashBottom - layout.bBottom)).toBeLessThanOrEqual(1);
+    expect(layout.startBottom).toBeLessThanOrEqual(layout.viewportHeight);
   });
 });

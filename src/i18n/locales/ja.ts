@@ -18,11 +18,9 @@ const ja = {
   },
   replay: {
     title: "PPHunt Replay Analysis",
-    description:
-      "2人のプレイヤーのリプレイからセイバーの振り方を比較します。自分（A）と上位プレイヤー（B）を選び、区間を選んで軌跡と数値指標を見比べられます。",
     form: {
       playerAHeading: "① プレイヤーA（自分）",
-      playerBHeading: "④ プレイヤーB（比較相手）",
+      playerBHeading: "③ プレイヤーB（比較相手）",
       playerAPlaceholder: "自分のプレイヤー名を検索",
       playerBPlaceholder: "比較相手のプレイヤー名を検索",
       playerALabel: "プレイヤーAを検索",
@@ -51,7 +49,7 @@ const ja = {
       mapNotFound:
         "この譜面がScoreSaberに見つかりません（難易度が登録されていない譜面の可能性があります）。hashやURLを確認してください。",
       mapFailed: "難易度の取得に失敗しました。時間をおいて再度お試しください。",
-      difficultyHeading: "③ 難易度",
+      difficultyHeading: "難易度",
       noSoloStandard: "この譜面には SoloStandard が無いため、リプレイ比較の対象にできません",
       difficultyLabel: "難易度",
       start: "解析開始",
@@ -60,8 +58,11 @@ const ja = {
       needHash: "譜面ハッシュを入力してください",
       needDifficulty: "難易度を選択してください",
       needPlayerB: "プレイヤーBを選択してください",
-      difficultyNoScoreHint:
-        "プレイヤーAはこの難易度を未プレイのようです。別の難易度・モードを選ぶか、Aがプレイ済みの譜面を選んでください。",
+      needPlayedDifficulty: "プレイヤーAがプレイ済みの譜面を選んでください",
+      noPlayedDifficulty:
+        "プレイヤーAはこの譜面のどの難易度も未プレイです。Aがプレイ済みの譜面を選んでください。",
+      difficultyChecking: "Aのプレイ済み難易度を確認中…",
+      difficultyCheckFailed: "プレイ済み難易度の確認に失敗しました（全難易度を選択可能にしています）",
     },
     score: {
       checking: "スコアとリプレイを確認中…",
@@ -85,7 +86,6 @@ const ja = {
       showLess: "表示を減らす",
       sameAsA: "Aと同じ",
       sameCountryAsA: "Aと同じ国",
-      hint: "候補にいない相手は、上の検索からも選べます",
       summary: "{{scope}}・{{count}}件",
       selected: "選択中",
       colRank: "順位",
