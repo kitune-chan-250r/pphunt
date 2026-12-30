@@ -94,12 +94,17 @@ export const useSongAudio = ({
     );
     if (target === null) {
       audio.pause();
-      if (audio.currentTime > RESYNC_THRESHOLD_SECONDS) {
+      if (!audio.seeking && audio.currentTime > RESYNC_THRESHOLD_SECONDS) {
         audio.currentTime = 0;
       }
       return;
     }
-    if (Math.abs(audio.currentTime - target) > RESYNC_THRESHOLD_SECONDS) {
+    // シーク完了前に currentTime を書き換え続けると低スペック機で
+    // 音声が途切れるため、シーク中は位置合わせをしない
+    if (
+      !audio.seeking &&
+      Math.abs(audio.currentTime - target) > RESYNC_THRESHOLD_SECONDS
+    ) {
       audio.currentTime = target;
     }
     void audio
@@ -128,7 +133,9 @@ export const useSongAudio = ({
       objectUrl = URL.createObjectURL(song.blob);
       const audio = new Audio();
       audio.preload = "auto";
-      audio.preservesPitch = true;
+      // preservesPitch は速度変更時のみ有効化する（下の再生/速度effect）。
+      // 1x では不要なうえ、低スペック機では音声処理の負荷になりうる
+      audio.preservesPitch = false;
       // デコード不能（Safari/iOS は Ogg Vorbis 再生不可等）では
       // ready 表示のまま無音にせず unavailable に落としてUIを無効化する
       audio.addEventListener("error", () => {
@@ -199,7 +206,7 @@ export const useSongAudio = ({
     const audio = audioRef.current;
     if (!audio || status !== "ready") return;
     audio.playbackRate = speed;
-    audio.preservesPitch = true;
+    audio.preservesPitch = speed !== 1;
     if (playing) {
       // 再生操作はユーザー操作なので、弾かれていた分も再試行する
       playBlockedRef.current = false;
@@ -214,6 +221,8 @@ export const useSongAudio = ({
     const audio = audioRef.current;
     if (!audio || status !== "ready") return;
     const target = audioTargetForReplayTime(time, offsetRef.current);
+    // シーク中は位置合わせを繰り返さない（低スペック機で音声が途切れる）
+    if (audio.seeking) return;
     if (target === null) {
       // 負のオフセットで曲開始前: 再生せず位置0で待つ
       if (!audio.paused) audio.pause();
