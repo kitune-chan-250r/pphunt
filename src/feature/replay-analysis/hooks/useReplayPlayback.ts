@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { advancePlaybackTime } from "../lib/playbackClock";
 import type { TimeRange } from "../lib/replayAnalysis";
 import type { SaberView } from "../lib/viewProjection";
 
@@ -56,18 +57,16 @@ export const useReplayPlayback = (
       if (lastTimestamp !== null) {
         const { time: current, range: currentRange, speed: currentSpeed } =
           playbackRef.current;
-        // タブ復帰などで rAF が止まっていた場合に再生位置が跳ばないよう
-        // 1 フレームの進みを 0.1 秒でクランプする
-        const delta =
-          Math.min((timestamp - lastTimestamp) / 1000, 0.1) * currentSpeed;
-        const rangeLength = Math.max(0.01, currentRange.end - currentRange.start);
-        let next = current + delta;
-        if (next > currentRange.end) {
-          // 区間ループ再生
-          next =
-            currentRange.start + ((next - currentRange.end) % rangeLength);
-        }
-        setTime(next);
+        // 経過時間はクランプしない。クランプするとフレーム落ちのたびに
+        // リプレイ時刻が音声より遅れ、再同期で音声が巻き戻されて聞こえる
+        setTime(
+          advancePlaybackTime(
+            current,
+            timestamp - lastTimestamp,
+            currentSpeed,
+            currentRange,
+          ),
+        );
       }
       lastTimestamp = timestamp;
       raf = requestAnimationFrame(tick);

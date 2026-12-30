@@ -65,6 +65,8 @@ export const ReplayAnalysisPage = () => {
     difficulties,
     noSoloStandard,
     difficulty,
+    playedDifficulties,
+    difficultyCheckStatus,
     leaderboardEntries,
     leaderboardStatus,
     countries,
@@ -87,6 +89,7 @@ export const ReplayAnalysisPage = () => {
     retryHashResolution,
     retryMap,
     retryLeaderboard,
+    retryDifficultyCheck,
     retryScoreA,
     retryScoreB,
     runAnalysis,
@@ -171,76 +174,51 @@ export const ReplayAnalysisPage = () => {
             maxWidth: 1720,
             mx: "auto",
             px: { xs: 2, sm: 3, lg: 4 },
-            py: { xs: 3, lg: 4 },
+            py: { xs: 2, lg: 2 },
           }}
         >
-          <Stack
-            direction={{ xs: "column", md: "row" }}
-            spacing={2}
+          {/* 見出しは1行に圧縮し、説明文は置かない（入力を1画面に収める） */}
+          <Typography
+            variant="h5"
+            component="h1"
             sx={{
-              justifyContent: "space-between",
-              alignItems: { md: "flex-end" },
+              fontWeight: 700,
+              letterSpacing: "0.01em",
+              fontSize: { xs: "1.25rem", md: "1.5rem" },
+              lineHeight: 1.2,
               mb: 1.5,
             }}
           >
-            <Box>
-              <Typography
-                variant="h3"
-                component="h1"
-                sx={{
-                  fontWeight: 700,
-                  letterSpacing: "0.01em",
-                  fontSize: { xs: "1.75rem", md: "2.5rem" },
-                  lineHeight: 1.15,
-                }}
-              >
-                {t("replay.title")}
-              </Typography>
-              <Typography
-                variant="body1"
-                color="text.secondary"
-                sx={{ mt: 1, maxWidth: 900 }}
-              >
-                {t("replay.description")}
-              </Typography>
-            </Box>
-          </Stack>
-          <Stack direction="row" aria-hidden="true" sx={{ mb: 3 }}>
-            <Box sx={{ width: 72, height: 3, bgcolor: "primary.main" }} />
-            <Box
-              sx={{
-                flex: 1,
-                height: 3,
-                borderBottom: (muiTheme) =>
-                  `1px solid ${muiTheme.palette.divider}`,
-              }}
-            />
-          </Stack>
+            {t("replay.title")}
+          </Typography>
 
           {/*
-            ワイド画面では入力ステップを2カラムに展開する:
-            左列に ①A・②hash・③難易度、右列に ④B（候補リスト）と
-            ⑤開始を置く。DOM順は①〜⑤のままで、配置だけ grid-area で変える
-            （モバイルでは1カラムで①〜⑤の順に積む）。
+            入力を1画面に収めるための2カラム配置（ワイド画面）:
+            左列に ①A・②hash（難易度も同じセクション内）、
+            右列に ③B を置き、hashセクションの下辺とBセクションの
+            下辺を揃える。解析開始は両列の下に全幅で置き、
+            入力完了時にスクロールなしで見えるようにする。
+            DOM順は①〜開始のままで、配置だけ grid-area で変える
+            （モバイルでは1カラムで同じ順に積む）。
           */}
           <Box
             sx={{
               display: "grid",
-              gap: { xs: 2.5, lg: 3 },
+              gap: { xs: 2, lg: 2 },
               gridTemplateColumns: {
                 xs: "minmax(0, 1fr)",
                 lg: "minmax(0, 1fr) minmax(0, 1fr)",
               },
               gridTemplateAreas: {
-                xs: '"a" "hash" "diff" "b" "start"',
-                lg: '"a b" "hash b" "diff start"',
+                xs: '"a" "hash" "b" "start"',
+                lg: '"a b" "hash b" "start start"',
               },
-              gridTemplateRows: { lg: "auto auto 1fr" },
+              gridTemplateRows: { lg: "auto 1fr auto" },
               alignItems: "stretch",
-              mb: 3,
+              mb: 2,
             }}
           >
-            <AsciiPanel sx={{ gridArea: "a" }}>
+            <AsciiPanel testId="input-a" sx={{ gridArea: "a", px: 2, py: 1.25 }}>
               <PlayerPicker
                 heading={t("replay.form.playerAHeading")}
                 placeholder={t("replay.form.playerAPlaceholder")}
@@ -258,13 +236,13 @@ export const ReplayAnalysisPage = () => {
                   )}
                 </Alert>
               ) : null}
-              <Box data-testid="score-status-a" sx={{ mt: 0.75 }}>
+              <Box data-testid="score-status-a" sx={{ mt: 0.5 }}>
                 {scoreStatusText(currentCheckA, retryScoreA)}
               </Box>
             </AsciiPanel>
 
-            <AsciiPanel sx={{ gridArea: "hash" }}>
-              <Typography variant="subtitle1" component="h2" sx={{ mb: 1 }}>
+            <AsciiPanel testId="input-hash" sx={{ gridArea: "hash", px: 2, py: 1.25 }}>
+              <Typography variant="subtitle2" component="h2" sx={{ mb: 0.5 }}>
                 {t("replay.form.hashHeading")}
               </Typography>
               <TextField
@@ -345,7 +323,7 @@ export const ReplayAnalysisPage = () => {
                 <Stack
                   direction="row"
                   spacing={1.5}
-                  sx={{ alignItems: "center", mt: 1.5 }}
+                  sx={{ alignItems: "center", mt: 1 }}
                 >
                   {mapInfo.coverURL ? (
                     <Box
@@ -353,8 +331,8 @@ export const ReplayAnalysisPage = () => {
                       src={mapInfo.coverURL}
                       alt=""
                       sx={{
-                        width: 64,
-                        height: 64,
+                        width: 40,
+                        height: 40,
                         objectFit: "cover",
                         border: (muiTheme) =>
                           `1px solid ${muiTheme.palette.divider}`,
@@ -362,10 +340,10 @@ export const ReplayAnalysisPage = () => {
                     />
                   ) : null}
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body1" sx={{ fontWeight: 700 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
                       {mapInfo.songName || mapInfo.name}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="caption" color="text.secondary">
                       {[mapInfo.songAuthorName, mapInfo.levelAuthorName]
                         .filter(Boolean)
                         .join(" / ")}
@@ -374,57 +352,99 @@ export const ReplayAnalysisPage = () => {
                   </Box>
                 </Stack>
               ) : null}
-              {hash && mapStatus === "ready" ? (
-                <Typography
-                  variant="caption"
-                  color="text.secondary"
-                  sx={{ display: "block", mt: 0.75, wordBreak: "break-all" }}
+              {mapStatus === "ready" ? (
+                <Box
+                  sx={{
+                    mt: 1,
+                    pt: 1,
+                    borderTop: (muiTheme) =>
+                      `1px solid ${muiTheme.palette.divider}`,
+                  }}
                 >
-                  {hash}
-                </Typography>
-              ) : null}
-            </AsciiPanel>
-
-            <AsciiPanel sx={{ gridArea: "diff" }}>
-              <Typography variant="subtitle1" component="h2" sx={{ mb: 1 }}>
-                {t("replay.form.difficultyHeading")}
-              </Typography>
-              {noSoloStandard ? (
-                <Alert severity="warning" sx={{ mb: 1.5 }}>
-                  {t("replay.form.noSoloStandard")}
-                </Alert>
-              ) : null}
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{ flexWrap: "wrap", gap: 1 }}
-                role="group"
-                aria-label={t("replay.form.difficultyLabel")}
-              >
-                {difficulties.map((option) => (
-                  <Button
-                    key={option.id}
-                    size="small"
-                    variant={
-                      difficulty === option.difficulty
-                        ? "contained"
-                        : "outlined"
-                    }
-                    aria-pressed={difficulty === option.difficulty}
-                    onClick={() => selectDifficulty(option.difficulty)}
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}
                   >
-                    {difficultyLabel(option.difficulty)}
-                  </Button>
-                ))}
-              </Stack>
-              {currentCheckA.status === "noScore" ? (
-                <Alert severity="info" sx={{ mt: 1.5 }}>
-                  {t("replay.form.difficultyNoScoreHint")}
-                </Alert>
+                    <Typography variant="subtitle2" component="h3">
+                      {t("replay.form.difficultyHeading")}
+                    </Typography>
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      sx={{ flexWrap: "wrap", gap: 0.75 }}
+                      role="group"
+                      aria-label={t("replay.form.difficultyLabel")}
+                    >
+                      {difficulties.map((option) => {
+                        // Aがプレイした難易度だけ選択可能。判定中は
+                        // 未プレイ難易度を誤って選ばせないよう全て止める
+                        const disabled =
+                          difficultyCheckStatus === "checking" ||
+                          (playedDifficulties !== null &&
+                            !playedDifficulties.includes(option.difficulty));
+                        return (
+                          <Button
+                            key={option.id}
+                            size="small"
+                            variant={
+                              difficulty === option.difficulty
+                                ? "contained"
+                                : "outlined"
+                            }
+                            aria-pressed={difficulty === option.difficulty}
+                            disabled={disabled}
+                            onClick={() =>
+                              selectDifficulty(option.difficulty)
+                            }
+                            sx={{ px: 1.25, py: 0.25, minWidth: 0 }}
+                          >
+                            {difficultyLabel(option.difficulty)}
+                          </Button>
+                        );
+                      })}
+                    </Stack>
+                    {difficultyCheckStatus === "checking" ? (
+                      <Typography variant="caption" color="text.secondary">
+                        {t("replay.form.difficultyChecking")}
+                      </Typography>
+                    ) : null}
+                  </Stack>
+                  {noSoloStandard ? (
+                    <Alert severity="warning" sx={{ mt: 1 }}>
+                      {t("replay.form.noSoloStandard")}
+                    </Alert>
+                  ) : null}
+                  {playedDifficulties !== null &&
+                  playedDifficulties.length === 0 ? (
+                    <Alert severity="info" sx={{ mt: 1 }}>
+                      {t("replay.form.noPlayedDifficulty")}
+                    </Alert>
+                  ) : null}
+                  {difficultyCheckStatus === "failed" ? (
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: "center", mt: 0.5 }}
+                    >
+                      <Typography variant="caption" color="error">
+                        {t("replay.form.difficultyCheckFailed")}
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={retryDifficultyCheck}
+                        sx={{ px: 0.5, py: 0, minWidth: 0 }}
+                      >
+                        {t("replay.form.retry")}
+                      </Button>
+                    </Stack>
+                  ) : null}
+                </Box>
               ) : null}
             </AsciiPanel>
 
-            <AsciiPanel sx={{ gridArea: "b" }}>
+            <AsciiPanel testId="input-b" sx={{ gridArea: "b", px: 2, py: 1.25 }}>
               <PlayerPicker
                 heading={t("replay.form.playerBHeading")}
                 placeholder={t("replay.form.playerBPlaceholder")}
@@ -442,7 +462,7 @@ export const ReplayAnalysisPage = () => {
                   {t("replay.form.samePlayer")}
                 </Alert>
               ) : null}
-              <Box data-testid="score-status-b" sx={{ mt: 0.75, mb: 2 }}>
+              <Box data-testid="score-status-b" sx={{ mt: 0.5, mb: 1 }}>
                 {scoreStatusText(currentCheckB, retryScoreB)}
               </Box>
               {hash && mode && difficulty !== null ? (
@@ -463,36 +483,31 @@ export const ReplayAnalysisPage = () => {
               ) : null}
             </AsciiPanel>
 
-            <AsciiPanel
-              sx={{
-              gridArea: "start",
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              }}
-            >
-              <Button
-                variant="contained"
-                size="large"
-                fullWidth
-                disabled={!canStart}
-                onClick={() => void runAnalysis()}
+            <AsciiPanel testId="input-start" sx={{ gridArea: "start", px: 2, py: 1.25 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.5}
+                sx={{ alignItems: { sm: "center" } }}
               >
-                {analyzing
-                  ? t("replay.form.analyzing")
-                  : t("replay.form.start")}
-              </Button>
-              {startHint && !analyzing ? (
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ mt: 1 }}
+                <Button
+                  variant="contained"
+                  size="large"
+                  disabled={!canStart}
+                  onClick={() => void runAnalysis()}
+                  sx={{ flex: 1, py: 1 }}
                 >
-                  {startHint}
-                </Typography>
-              ) : null}
+                  {analyzing
+                    ? t("replay.form.analyzing")
+                    : t("replay.form.start")}
+                </Button>
+                {startHint && !analyzing ? (
+                  <Typography variant="body2" color="text.secondary">
+                    {startHint}
+                  </Typography>
+                ) : null}
+              </Stack>
               {analyzing ? (
-                <Box sx={{ mt: 2 }}>
+                <Box sx={{ mt: 1.5 }}>
                   <LinearProgress />
                   <Typography
                     variant="body2"
@@ -504,7 +519,7 @@ export const ReplayAnalysisPage = () => {
                 </Box>
               ) : null}
               {analysisError ? (
-                <Alert severity="error" sx={{ mt: 2 }}>
+                <Alert severity="error" sx={{ mt: 1.5 }}>
                   {analysisError}
                 </Alert>
               ) : null}

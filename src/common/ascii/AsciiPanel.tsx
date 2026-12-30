@@ -6,6 +6,7 @@ interface AsciiPanelProps {
   title?: string;
   component?: "div" | "section" | "article";
   ariaLabel?: string;
+  testId?: string;
   children: ReactNode;
   sx?: Parameters<typeof Box>[0]["sx"];
 }
@@ -25,6 +26,7 @@ export const AsciiPanel = ({
   title,
   component = "div",
   ariaLabel,
+  testId,
   children,
   sx,
 }: AsciiPanelProps) => {
@@ -36,6 +38,7 @@ export const AsciiPanel = ({
     <Box
       component={component}
       {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
+      {...(testId ? { "data-testid": testId } : {})}
       sx={{
         position: "relative",
         border: `1px solid ${borderColor}`,

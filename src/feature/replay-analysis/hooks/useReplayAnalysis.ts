@@ -18,8 +18,10 @@ import {
   fetchDifficulties,
   fetchLeaderboardScores,
   fetchMapInfo,
+  fetchPlayedDifficulties,
   fetchPlayerScore,
   fetchReplayBytes,
+  pickSelectableDifficulty,
   resolveMapHashInput,
   type DifficultyOption,
   type LeaderboardEntry,
@@ -121,6 +123,13 @@ export interface ReplayAnalysisInterface {
   /** 譜面はあるが SoloStandard が無い（選択不可を明示する）。 */
   noSoloStandard: boolean;
   difficulty: number | null;
+  /**
+   * Aがプレイ済みの難易度。null は制限なし
+   * （A未選択、または判定失敗時のフォールバック）。
+   */
+  playedDifficulties: number[] | null;
+  /** プレイ済み難易度の判定状態。 */
+  difficultyCheckStatus: "idle" | "checking" | "ready" | "failed";
   leaderboardEntries: LeaderboardEntry[];
   leaderboardStatus: "idle" | "loading" | "ready" | "failed";
   countries: string[];
@@ -144,6 +153,7 @@ export interface ReplayAnalysisInterface {
   retryHashResolution: () => void;
   retryMap: () => void;
   retryLeaderboard: () => void;
+  retryDifficultyCheck: () => void;
   retryScoreA: () => void;
   retryScoreB: () => void;
   runAnalysis: () => Promise<void>;
@@ -168,6 +178,11 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
     null,
   );
   const [playerB, setPlayerB] = useState<ReplayPlayer | null>(null);
+  // 難易度一覧の取得完了時点で A が選択済みかどうかを判定するため
+  const playerARef = useRef<ReplayPlayer | null>(null);
+  useEffect(() => {
+    playerARef.current = playerA;
+  }, [playerA]);
   const [hashInput, setHashInput] = useState("");
   const hashInputRef = useRef("");
   // 復元中にユーザーが入力したら、遅れて届く復元結果で上書きしない
@@ -198,6 +213,7 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
 
   const [mapRetry, setMapRetry] = useState(0);
   const [leaderboardRetry, setLeaderboardRetry] = useState(0);
+  const [difficultyCheckRetry, setDifficultyCheckRetry] = useState(0);
   const [scoreRetryA, setScoreRetryA] = useState(0);
   const [scoreRetryB, setScoreRetryB] = useState(0);
 
@@ -226,10 +242,22 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
       : mapData && mapData.hash === hash
         ? mapData.status
         : "loading";
-  const mode =
-    selection && selection.hash === hash ? REPLAY_GAME_MODE : null;
+  const soloDifficulties = useMemo(
+    () =>
+      difficulties
+        .filter((option) => option.gameMode === REPLAY_GAME_MODE)
+        .sort((a, b) => a.difficulty - b.difficulty),
+    [difficulties],
+  );
+  // A未選択で選択が空（プレイ済みが無かった等）の場合は、
+  // 一番高い難易度を既定として派生させる
   const difficulty =
-    selection && selection.hash === hash ? selection.difficulty : null;
+    selection && selection.hash === hash
+      ? selection.difficulty
+      : !playerA && hash && soloDifficulties.length > 0
+        ? Math.max(...soloDifficulties.map((option) => option.difficulty))
+        : null;
+  const mode = difficulty !== null ? REPLAY_GAME_MODE : null;
   /** URL 復元で指定された diff。難易度一覧取得後に一度だけ適用する。 */
   const pendingSelectionRef = useRef<{
     difficulty: number | null;
@@ -503,23 +531,38 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
         const diffs = options
           .filter((option) => option.gameMode === REPLAY_GAME_MODE)
           .map((option) => option.difficulty);
-        pendingSelectionRef.current = {
-          difficulty: null,
-          forInput: null,
-        };
         if (diffs.length === 0) {
+          pendingSelectionRef.current = {
+            difficulty: null,
+            forInput: null,
+          };
           // SoloStandard が無い譜面は別特性へ黙ってフォールバックせず、
           // 選択不可として明示する（noSoloStandard）
           setSelection(null);
           return;
         }
-        const nextDifficulty =
-          pendingApplies &&
-          pending.difficulty !== null &&
-          diffs.includes(pending.difficulty)
-            ? pending.difficulty
-            : Math.max(...diffs);
-        setSelection({ hash, difficulty: nextDifficulty });
+        if (playerARef.current) {
+          // A選択済みなら、Aがプレイした難易度だけが選択可能。
+          // 既定（選択可能な中で一番高い難易度）はプレイ済み判定の
+          // 完了後に決めるため、ここでは選択を空にしておく
+          // （URL指定の diff も判定側で消費する）。
+          setSelection(null);
+          return;
+        }
+        pendingSelectionRef.current = {
+          difficulty: null,
+          forInput: null,
+        };
+        const nextDifficulty = pickSelectableDifficulty(
+          diffs,
+          null,
+          pendingApplies ? pending.difficulty : null,
+        );
+        setSelection(
+          nextDifficulty === null
+            ? null
+            : { hash, difficulty: nextDifficulty },
+        );
       })
       .catch(() => {
         if (!cancelled) {
@@ -531,15 +574,92 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
     };
   }, [hash, mapRetry]);
 
-  const soloDifficulties = useMemo(
-    () =>
-      difficulties
-        .filter((option) => option.gameMode === REPLAY_GAME_MODE)
-        .sort((a, b) => a.difficulty - b.difficulty),
-    [difficulties],
-  );
   const noSoloStandard =
     mapStatus === "ready" && soloDifficulties.length === 0;
+
+  // Aがプレイした難易度だけを選択可能にする。
+  // A未選択の間は制限なし（全難易度が選択可能で、既定は一番高い難易度）。
+  // 判定は A と hash と難易度候補が揃った時点で、候補分（最大5件）の
+  // スコア特定を並行に引く。選択中難易度のスコア確認とキャッシュを共有する。
+  const [playedData, setPlayedData] = useState<{
+    key: string;
+    status: "ready" | "failed";
+    difficulties: number[];
+  } | null>(null);
+  const soloDifficultyValues = soloDifficulties.map(
+    (option) => option.difficulty,
+  );
+  const playedKey =
+    playerA && hash && soloDifficultyValues.length > 0
+      ? `${playerA.id}|${hash}|${soloDifficultyValues.join(",")}`
+      : "";
+  const difficultyCheckStatus: "idle" | "checking" | "ready" | "failed" =
+    !playedKey
+      ? "idle"
+      : playedData && playedData.key === playedKey
+        ? playedData.status
+        : "checking";
+  const playedDifficulties =
+    difficultyCheckStatus === "ready" && playedData
+      ? playedData.difficulties
+      : null;
+
+  useEffect(() => {
+    if (!playedKey || !playerA || !hash) return;
+    const candidates = soloDifficultyValues;
+    let cancelled = false;
+    const consumePending = (): number | null => {
+      const pending = pendingSelectionRef.current;
+      const applies =
+        pending.forInput !== null &&
+        pending.forInput === hashInputRef.current;
+      pendingSelectionRef.current = { difficulty: null, forInput: null };
+      return applies ? pending.difficulty : null;
+    };
+    fetchPlayedDifficulties(playerA.id, hash, REPLAY_GAME_MODE, candidates)
+      .then((played) => {
+        if (cancelled) return;
+        setPlayedData({ key: playedKey, status: "ready", difficulties: played });
+        const pendingDifficulty = consumePending();
+        setSelection((previous) => {
+          const preferred =
+            pendingDifficulty ??
+            (previous && previous.hash === hash
+              ? previous.difficulty
+              : null);
+          const next = pickSelectableDifficulty(
+            candidates,
+            played,
+            preferred,
+          );
+          return next === null ? null : { hash, difficulty: next };
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // 判定に失敗したら制限なしにフォールバックし、選択を空にしない
+        setPlayedData({
+          key: playedKey,
+          status: "failed",
+          difficulties: [],
+        });
+        const pendingDifficulty = consumePending();
+        setSelection((previous) => {
+          if (previous && previous.hash === hash) return previous;
+          const next = pickSelectableDifficulty(
+            candidates,
+            null,
+            pendingDifficulty,
+          );
+          return next === null ? null : { hash, difficulty: next };
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // playerA / hash / 候補は playedKey に含まれるため依存はキーで代表する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playedKey, difficultyCheckRetry]);
 
   // リーダーボード上位者（全体は国候補の算出にも使う）
   const leaderboardKey =
@@ -697,7 +817,9 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
     : !hash
       ? t("replay.form.needHash")
       : difficulty === null
-        ? t("replay.form.needDifficulty")
+        ? playedDifficulties !== null && playedDifficulties.length === 0
+          ? t("replay.form.needPlayedDifficulty")
+          : t("replay.form.needDifficulty")
         : !playerB
           ? t("replay.form.needPlayerB")
           : null;
@@ -790,9 +912,16 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
 
   // 描画側の操作を意味のある単位で公開する（状態の setter は外に出さない）
   const selectDifficulty = (candidate: number) => {
-    if (hash) {
-      setSelection({ hash, difficulty: candidate });
+    if (!hash) return;
+    // Aがプレイしていない難易度は選択できない（判定中も含む）
+    if (difficultyCheckStatus === "checking") return;
+    if (
+      playedDifficulties !== null &&
+      !playedDifficulties.includes(candidate)
+    ) {
+      return;
     }
+    setSelection({ hash, difficulty: candidate });
   };
 
   const changeScope = (nextScope: string | null) => {
@@ -811,6 +940,10 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
 
   const retryLeaderboard = () => {
     setLeaderboardRetry((count) => count + 1);
+  };
+
+  const retryDifficultyCheck = () => {
+    setDifficultyCheckRetry((count) => count + 1);
   };
 
   const retryScoreA = () => {
@@ -842,6 +975,8 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
     difficulties: soloDifficulties,
     noSoloStandard,
     difficulty,
+    playedDifficulties,
+    difficultyCheckStatus,
     leaderboardEntries,
     leaderboardStatus,
     countries,
@@ -864,6 +999,7 @@ export const useReplayAnalysis = (): ReplayAnalysisInterface => {
     retryHashResolution,
     retryMap,
     retryLeaderboard,
+    retryDifficultyCheck,
     retryScoreA,
     retryScoreB,
     runAnalysis,

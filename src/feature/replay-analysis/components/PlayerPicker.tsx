@@ -40,7 +40,7 @@ export const PlayerPicker = ({
 
   return (
     <Box>
-      <Typography variant="subtitle1" component="h2" sx={{ mb: 1 }}>
+      <Typography variant="subtitle2" component="h2" sx={{ mb: 0.5 }}>
         {heading}
       </Typography>
       {showSearch ? (
@@ -82,12 +82,12 @@ export const PlayerPicker = ({
       ) : (
         <Stack
           direction="row"
-          spacing={1.5}
-          sx={{ alignItems: "center", flexWrap: "wrap" }}
+          spacing={1}
+          sx={{ alignItems: "center", flexWrap: "wrap", minHeight: 32 }}
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <CountryFlagV2 country={player.country} isDark={isDark} />
-            <Typography variant="body1" sx={{ fontWeight: 700 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
               {player.name}
             </Typography>
             {player.country ? (
